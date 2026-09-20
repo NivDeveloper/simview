@@ -208,6 +208,8 @@ void ui_quit(impl::App *a) {
     ImGui::DestroyContext(a->ui.ctx);
     ImGui::SetCurrentContext(nullptr);
     a->ui.ctx = nullptr;
+    // After the atlas: the loader reads the table until then.
+    impl::tex_table_release(a->ui.tex);
 }
 
 void ui_begin(impl::App *a) {

@@ -3,6 +3,7 @@
 #include "Types.h"
 #include "sync/Sync.h"
 #include "world/Cloud.h"
+#include "world/Label.h"
 #include "world/Wire.h"
 
 #include <concepts>
@@ -204,6 +205,55 @@ class World {
                           "device-resident type needs that header too; a "
                           "Sync over host data needs its T to be a "
                           "contiguous, sized range of float.");
+    }
+
+    sv::Labels Labels(std::span<const char *const> texts,
+                      const LabelDesc &d = {}) {
+        return sv::Labels{
+            impl::labels_create(w_, texts.data(), texts.size(), d)};
+    }
+
+    sv::Labels Label(float x, float y, float z, const char *text,
+                     const LabelDesc &d = {}) {
+        const float xyz[3] = {x, y, z};
+        sv::Labels l{impl::labels_create(w_, &text, 1, d)};
+        if (l)
+            impl::labels_update(l.Raw(), xyz, 1);
+        return l;
+    }
+
+    template <class P>
+    sv::Labels Labels(const P &p, std::span<const char *const> texts,
+                      const LabelDesc &d = {}) {
+        const char *const *t = texts.data();
+        const std::size_t n = texts.size();
+        if constexpr (impl::Synced<P>)
+            impl::world_track(w_, p.Gate());
+        if constexpr (requires {
+                          labels_from_source(w_, source_of(p), t, n, d);
+                      }) {
+            if constexpr (!impl::Synced<P>)
+                impl::world_untracked_pull(w_);
+            return sv::Labels{labels_from_source(w_, source_of(p), t, n, d)};
+        } else if constexpr (requires { labels_from_source(w_, p, t, n, d); }) {
+            if constexpr (!impl::Synced<P>)
+                impl::world_untracked_pull(w_);
+            return sv::Labels{labels_from_source(w_, p, t, n, d)};
+        } else if constexpr (requires {
+                                 impl::labels_from_host(w_, host_of(p), t, n,
+                                                        d);
+                             })
+            return sv::Labels{impl::labels_from_host(w_, host_of(p), t, n, d)};
+        else
+            static_assert(impl::no_door<P>,
+                          "labelling a producer that keeps its data on the "
+                          "device is opt-in, and this file has not included "
+                          "the door header that enables it (docs/design.md, "
+                          "\"Integration with sims\"). If it has, then this "
+                          "type is not one of that door's buffer sources and "
+                          "declares no source_of. A Sync over host data "
+                          "needs its T to be a contiguous, sized range of "
+                          "float, three per label.");
     }
 
   private:

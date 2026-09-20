@@ -2,6 +2,7 @@
 
 #include "../core/Actions.h"
 #include "../core/Callbacks.h"
+#include "../text/TexFont.h"
 #include "Chips.h"
 
 #include <simview/Event.h>
@@ -47,6 +48,7 @@ struct UiState {
     ::ImPlotContext *plot = nullptr;
     ::ImPlot3DContext *plot3d = nullptr;
     std::string ini;
+    TexTable tex;              // every formula a label carries, as codepoints
     ::ImFont *sans = nullptr;  // the reading face; see ui_fonts
     ::ImFont *mono = nullptr;  // the numeric face; see ui_fonts
     std::forward_list<Cb> cbs; // panel callbacks, registration order

@@ -216,6 +216,57 @@ else()
     target_compile_options(simview_implot PRIVATE -w)
 endif()
 
+# Formulas: MicroTeX parses TeX and lays it out over an OpenType MATH
+# font; it draws through an abstract Graphics2D that src/text/ owns.
+# Built from lib/ by hand, as imgui is, so none of upstream's backend
+# options (Cairo, Qt, Skia) are ever configured. GLYPH_RENDER_TYPE=1:
+# the glyph OUTLINES come from the .clm font data and the backend needs
+# only a path filler — no FreeType, no system font, no font engine.
+FetchContent_Declare(microtex
+    GIT_REPOSITORY https://github.com/NanoMichael/MicroTeX
+    # the openmath rewrite, pinned by hash (MIT; fonts under res/ OFL)
+    GIT_TAG        086f4eb740270b28bd0c61a0a359aea9300d61ae
+    # Upstream's CMakeLists probes for Cairo, Qt and a filesystem
+    # library; pointing SOURCE_SUBDIR at nothing makes MakeAvailable
+    # populate the checkout and add no directory.
+    SOURCE_SUBDIR  cmake-not-used)
+FetchContent_MakeAvailable(microtex)
+set(microtex_LIB ${microtex_SOURCE_DIR}/lib)
+file(GLOB_RECURSE microtex_SRCS CONFIGURE_DEPENDS ${microtex_LIB}/*.cpp)
+list(FILTER microtex_SRCS EXCLUDE REGEX "/wrapper/")
+# microtexconfig.h.in has one cmakedefine, HAVE_AUTO_FONT_FIND, which
+# is left OFF: the font is embedded, nothing searches the filesystem.
+configure_file(${microtex_LIB}/microtexconfig.h.in
+               ${CMAKE_CURRENT_BINARY_DIR}/generated/microtex/microtexconfig.h)
+add_library(simview_microtex STATIC ${microtex_SRCS})
+target_include_directories(simview_microtex PUBLIC
+    ${microtex_LIB} ${CMAKE_CURRENT_BINARY_DIR}/generated/microtex)
+target_compile_definitions(simview_microtex PUBLIC GLYPH_RENDER_TYPE=1)
+set_target_properties(simview_microtex PROPERTIES
+    CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+    # MICROTEX_LIBRARY on both sides: a static archive has nothing to
+    # dllimport, and the macro is what its export header switches on.
+    target_compile_definitions(simview_microtex PUBLIC MICROTEX_LIBRARY
+                               _HAS_STD_BYTE=1)
+    target_compile_options(simview_microtex PRIVATE /w /utf-8)
+else()
+    target_compile_options(simview_microtex PRIVATE -w)
+endif()
+
+# The math typeface, embedded as the UI's two are: Latin Modern Math
+# (OFL-1.1, credits in res/lm-math/README of the pinned checkout) as
+# MicroTeX's .clm2 form — the glyph outlines are in it, which is what
+# lets an installed binary draw a formula with no font on disk.
+sv_font_bytes(sv_math_bytes sv_font_math
+    ${microtex_SOURCE_DIR}/res/lm-math/latinmodern-math.clm2)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h.in
+    "#pragma once\n// Generated from the pinned MicroTeX checkout by CMake.\n"
+    "namespace sv {\n${sv_math_bytes}}\n")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h.in
+               ${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h COPYONLY)
+
 add_library(simview STATIC
     src/core/Error.cpp
     src/core/Actions.cpp
@@ -252,6 +303,9 @@ add_library(simview STATIC
     src/world/Cloud.cpp
     src/world/Wire.cpp
     src/world/GridAxes.cpp
+    src/world/Label.cpp
+    src/text/Tex.cpp
+    src/text/TexFont.cpp
     src/door/Gpud.cpp
     src/sync/Sync.cpp)
 add_library(simview::simview ALIAS simview)
@@ -264,7 +318,7 @@ target_include_directories(simview PUBLIC
 target_link_libraries(simview PUBLIC gpud::gpud simview_imgui simview_implot
                               simview_implot3d
                               PRIVATE gpud::vulkan SDL3::SDL3 Vulkan::Headers
-                                      nvrhi_vk nvrhi)
+                                      nvrhi_vk nvrhi simview_microtex)
 # NVRHI's Vulkan target propagates VK_USE_PLATFORM_WIN32_KHR, which drags
 # windows.h — and its min/max macros — into every TU that sees vulkan.h.
 # NVRHI compiles itself with NOMINMAX; so do we.
@@ -303,7 +357,7 @@ endif()
 # Both archives: without simview_imgui the installed library has
 # undefined ImGui symbols and nobody can link it.
 install(TARGETS simview simview_imgui simview_implot simview_implot3d
-        ARCHIVE DESTINATION lib)
+        simview_microtex ARCHIVE DESTINATION lib)
 install(DIRECTORY include/simview DESTINATION include)
 
 if(SIMVIEW_BUILD_EXAMPLES)

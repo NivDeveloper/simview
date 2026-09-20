@@ -252,6 +252,12 @@ src/
                                        shaders, ops, exported functions
              Pipelines.cpp             the (kind, format) cache, kind-agnostic
              bytecode/                 generated, beside its only includers
+  text/      Raster.h                  coverage for outlines, no SDK type
+             Tex.cpp                   MicroTeX's Graphics2D over it, the
+                                       embedded math font, tex_raster
+             TexFont.cpp               the ImGui font loader and text_intern:
+                                       a formula as a private-use codepoint
+  world/     Label.cpp                 strings at points, the item's own atlas
   ui/        Ui.h                      the ImGui layer's internal surface
              Context.cpp               lifecycle, dockspace, viewports, view panel
              Plot.cpp PlotDraw.cpp     plots and panels: registration / drawing

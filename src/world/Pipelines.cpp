@@ -50,6 +50,14 @@ world_pipeline_for(const impl::Gpu &gpu, std::vector<WorldPipelineEntry> &cache,
                                          .setUnorderedAccessViewOffset(0));
     for (std::uint32_t i = 0; i < ops->storage_count; ++i)
         ld.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(1 + i));
+    // Every offset is zero, so a texture and a sampler take slots of
+    // their own past the storage rather than sharing a number with it.
+    const std::uint32_t first_tex = 1 + ops->storage_count;
+    for (std::uint32_t i = 0; i < ops->texture_count; ++i)
+        ld.addItem(nvrhi::BindingLayoutItem::Texture_SRV(first_tex + i));
+    if (ops->texture_count)
+        ld.addItem(
+            nvrhi::BindingLayoutItem::Sampler(first_tex + ops->texture_count));
     auto layout = gpu.dev->createBindingLayout(ld);
     if (!layout)
         return set_error(std::string("binding layout failed for ") + ops->name),
