@@ -13,6 +13,7 @@
 // Drag to orbit, shift-drag to pan, wheel to zoom. Tab to fly.
 #include <simview/simview.h>
 
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -78,6 +79,14 @@ int main() {
     std::vector<float> pos, dir;
     shell(pos, dir, 900, 1.8f, 4.6f);
     discs.Update(pos);
+
+    // A name over each, in the world: a label is a camera-facing quad
+    // sized in pixels, and it takes TeX between dollar signs.
+    const std::array<const char *, 3> names = {
+        "cubes", "spheres, $972 \\to 108$ triangles", "billboards"};
+    const std::array<float, 9> above = {-4.6f, 0.0f, 2.4f, 0.0f, 0.0f,
+                                        2.4f,  4.6f, 0.0f, 2.4f};
+    world.Labels(names, {.size = 18.0f}).Update(above);
 
     // The one that changes: everything else is here to compare it to.
     float wanted = 900.0f;

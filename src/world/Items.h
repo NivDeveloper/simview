@@ -120,6 +120,9 @@ struct WorldItemOps {
     // grid and the axes compute their geometry from the vertex id and
     // bind none, a cloud binds its positions and its colour source.
     std::uint32_t storage_count = 0;
+    // Sampled textures after the storage, and one sampler after them
+    // when any: a label reads its atlas this way.
+    std::uint32_t texture_count = 0;
     std::uint32_t push_bytes = 0;
 };
 

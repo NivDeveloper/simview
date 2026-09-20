@@ -58,10 +58,12 @@ int main() {
     bool show_noise = true;
 
     // --- the 2D kinds, one panel each ---------------------------------
+    // A label is TeX between dollar signs: the axes, the title and
+    // the legend take a formula as they take a word.
     app.Plot({.title = "line + scatter",
-              .x = {.label = "t"},
-              .y = {.label = "sin"}})
-        .Line("sin", x, s)
+              .x = {.label = "$t$"},
+              .y = {.label = "$\\sin(t + \\varphi)$"}})
+        .Line("$\\sin t$", x, s)
         .Scatter("samples",
                  [&] {
                      return show_noise ? sv::Points<float>{x, noisy}
@@ -90,7 +92,7 @@ int main() {
 
     app.Plot({.title = "inflines", .x = {.label = "t"}})
         .Line("sin", x, s)
-        .InfLines("multiples of pi", marks);
+        .InfLines("multiples of $\\pi$", marks);
 
     app.Plot({.title = "digital", .x = {.label = "t"}, .y = {.label = "level"}})
         .Digital("clock", x, bits, {.size = 24.0f});

@@ -30,7 +30,7 @@ for h in $(find include/simview -name "*.h" | sort); do
     base=$(basename "$h")
     # (a): every include is <std-ish> or "sibling.h"
     bad_inc=$(grep -nE '^#include' "$h" | grep -vE '#include <[a-z_]+>' \
-              | grep -vE '#include "(\.\./)?((scene|sync|world)/)?(Types|App|Event|Input|Field|Panel|Plots|Scene|Sync|Particles|Lines|Theme|World|Cloud|Wire|simview)\.h"' || true)
+              | grep -vE '#include "(\.\./)?((scene|sync|world)/)?(Types|App|Event|Input|Field|Panel|Plots|Scene|Sync|Particles|Lines|Theme|World|Cloud|Wire|Label|simview)\.h"' || true)
     if [ "$base" = "gpud.h" ]; then
         bad_inc=$(echo "$bad_inc" | grep -v '#include <gpud/Device\.h>' || true)
     fi
@@ -50,7 +50,7 @@ for h in $(find include/simview -name "*.h" | sort); do
             fail=1
         fi ;;
     *)
-        if grep -nE 'SDL_|ImGui|ImPlot|gpud' "$h"; then
+        if grep -nE 'SDL_|ImGui|ImPlot|gpud|[Mm]icro[Tt]e[Xx]' "$h"; then
             echo "LINT: $base names an SDK token — only the doors may"
             fail=1
         fi ;;
@@ -97,6 +97,22 @@ low=$(grep -ln '"\.\./platform/\|"\.\./scene/\|"\.\./world/\|"\.\./ui/' \
 if [ -n "$low" ]; then
     echo "LINT: render/ reaches up out of the bottom layer:"
     echo "$low"
+    fail=1
+fi
+
+# text/ sits beside render/, under both strata: a formula is pixels,
+# and pixels know no scene, world or panel. Its ImGui half (TexFont)
+# is for ui/ to include; the world includes Tex.h alone.
+text=$(grep -ln '"\.\./platform/\|"\.\./scene/\|"\.\./world/\|"\.\./ui/\|"\.\./render/' \
+       src/text/*.cpp src/text/*.h 2>/dev/null || true)
+if [ -n "$text" ]; then
+    echo "LINT: text/ reaches up out of the bottom layer:"
+    echo "$text"
+    fail=1
+fi
+if grep -ln 'TexFont\.h' src/world/*.cpp src/world/*.h 2>/dev/null; then
+    echo "LINT: the world names the UI's font loader — it takes pixels"
+    echo "      from text/Tex.h and nothing more"
     fail=1
 fi
 

@@ -15,7 +15,8 @@ foreach(t field_check loop_check sync_check gpud_check ui_check plot_check
             cull_check panel_check theme_check derive_check surface_check icon_check
             chrome_check world_controls_check pick_check
             pick_screen_check wire_check modes_check cursor_check
-            crosshair_check settings_check bar_check layout_check)
+            crosshair_check settings_check bar_check layout_check
+            tex_check)
     add_executable(${t} checks/${t}.cpp)
     target_link_libraries(${t} PRIVATE simview::simview)
     # Quoted includes resolve against the INCLUDING file's directory,
@@ -96,6 +97,21 @@ if(NOT MSVC)
 endif()
 add_test(NAME headless.math_check COMMAND math_check)
 set_tests_properties(headless.math_check PROPERTIES
+    SKIP_RETURN_CODE 77 LABELS "pure")
+
+# The coverage rasterizer under every formula, with no device and no
+# MicroTeX: it includes src/text/Raster.h directly, as math_check
+# does the arithmetic's header.
+add_executable(raster_check checks/raster_check.cpp)
+target_include_directories(raster_check PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(raster_check PROPERTIES
+    CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+if(NOT MSVC)
+    target_compile_options(raster_check PRIVATE ${SIMVIEW_WARNINGS})
+endif()
+add_test(NAME headless.raster_check COMMAND raster_check)
+set_tests_properties(headless.raster_check PROPERTIES
     SKIP_RETURN_CODE 77 LABELS "pure")
 
 # The resolver, with no device: controls in, action values out, and
