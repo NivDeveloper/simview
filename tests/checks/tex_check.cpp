@@ -106,7 +106,7 @@ int main() {
                                 ImGuiCond_Always);
     for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows)
         if (std::strncmp(w->Name, "growth of ", 10) == 0)
-            ImGui::SetWindowPos(w, ImVec2(640.0f, 440.0f), ImGuiCond_Always);
+            ImGui::SetWindowPos(w, ImVec2(700.0f, 480.0f), ImGuiCond_Always);
     for (int f = 0; f < 2; ++f)
         app.Step();
 
@@ -164,6 +164,82 @@ int main() {
     // Anti-aliased, not stamped: the coverage came through the atlas.
     CHECK_GT(shades(img, cx - 100, cy - 80, cx + 100, cy), std::size_t(6));
     std::printf("(label: %zu lit above the centre, %zu below)\n", above, below);
+
+    // A placard IS an object: a rectangle in the world, over a
+    // distance field. Seen square on it is wide; seen from 70 degrees
+    // off it is foreshortened; and close up, filling the window, its
+    // edges are still one pixel soft — the field, not the bitmap.
+    const char *const sign[] = {"$\\sqrt{x^2 + y^2}$"};
+    sv::Labels placard = world.Labels(sign, {.place = LabelPlace::Placard,
+                                             .height = 0.3f,
+                                             .normal = {0.0f, -1.0f, 0.0f},
+                                             .up = {0.0f, 0.0f, 1.0f}});
+    REQUIRE(bool(placard));
+    static const float foot[] = {0.0f, 0.0f, -0.6f};
+    CHECK(placard.Update(foot));
+    CHECK(!world.Labels(sign, {.place = LabelPlace::Placard,
+                               .normal = {0.0f, 0.0f, 1.0f},
+                               .up = {0.0f, 0.0f, 1.0f}}));
+    CHECK(std::string(LastError()).find("not parallel") != std::string::npos);
+    CHECK(
+        !world.Labels(sign, {.place = LabelPlace::Billboard, .height = 0.0f}));
+    CHECK(std::string(LastError()).find("height above zero") !=
+          std::string::npos);
+    // The screen label at the origin would sit over the placard.
+    tag.Update(std::span<const float>{});
+
+    // The window's middle, clear of the panels on the left and the
+    // plot at the lower right.
+    const auto width_lit = [&](const char *name, Bmp &shot) -> unsigned {
+        if (!harness::shot(app, name, shot))
+            return 0u;
+        unsigned x0 = shot.w, x1 = 0;
+        for (unsigned y = 0; y < 470; ++y)
+            for (unsigned x = 440; x < 760; ++x)
+                if (lit(shot, x, y, 60)) {
+                    x0 = std::min(x0, x);
+                    x1 = std::max(x1, x);
+                }
+        return x1 > x0 ? x1 - x0 : 0u;
+    };
+    world.Camera({.focus = {0.0f, 0.0f, 0.0f},
+                  .distance = 5.0f,
+                  .azimuth_deg = -90.0f,
+                  .elevation_deg = 0.0f});
+    for (int f = 0; f < 2; ++f)
+        app.Step();
+    Bmp square;
+    const unsigned wide = width_lit("tex_square", square);
+    world.Camera({.focus = {0.0f, 0.0f, 0.0f},
+                  .distance = 5.0f,
+                  .azimuth_deg = -20.0f,
+                  .elevation_deg = 0.0f});
+    for (int f = 0; f < 2; ++f)
+        app.Step();
+    Bmp oblique;
+    const unsigned narrow = width_lit("tex_oblique", oblique);
+    CHECK_GT(wide, 60u);
+    CHECK_LT(narrow * 2, wide);
+    std::printf("(placard: %u px wide square on, %u px at 70 degrees)\n", wide,
+                narrow);
+
+    // Close: the radical's bar spans hundreds of pixels as ONE run,
+    // with no seam where the rule meets the sign, and the edges
+    // carry a ramp of shades rather than the bitmap's blocks.
+    world.Camera({.focus = {0.0f, 0.0f, -0.4f},
+                  .distance = 1.6f,
+                  .azimuth_deg = -90.0f,
+                  .elevation_deg = 0.0f});
+    for (int f = 0; f < 2; ++f)
+        app.Step();
+    Bmp close;
+    REQUIRE(harness::shot(app, "tex_close", close));
+    std::size_t bar = 0;
+    for (unsigned y = 0; y < 470; ++y)
+        bar = std::max(bar, longest_run(close, 440, y, 760, y + 1));
+    CHECK_GT(bar, std::size_t(200));
+    CHECK_GT(shades(close, 440, 0, 760, 470), std::size_t(8));
+    std::printf("(placard close: bar %zu px)\n", bar);
 
     return check::summary("tex");
 }

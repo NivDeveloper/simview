@@ -9,10 +9,20 @@
 
 namespace sv {
 
+enum class LabelPlace : int {
+    Screen = 0,
+    Billboard = 1,
+    Placard = 2,
+};
+
 struct LabelDesc {
     float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     float size = 16.0f;
     float offset[2] = {0.0f, 6.0f};
+    LabelPlace place = LabelPlace::Screen;
+    float height = 1.0f;
+    float normal[3] = {0.0f, -1.0f, 0.0f};
+    float up[3] = {0.0f, 0.0f, 1.0f};
 };
 
 namespace impl {

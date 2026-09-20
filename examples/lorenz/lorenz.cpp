@@ -151,9 +151,11 @@ int main() {
                               .radius = 0.6f,
                               .shape = sv::CloudShape::Sphere});
 
-    // The system, beside the attractor: every line anchored to the
-    // same world point over its centre, each hung a row lower by an
-    // offset in POINTS, so the column stays a column from any angle.
+    // The system, standing beside the attractor as PLACARDS: each line
+    // a rectangle in the world over a distance field, so you can fly
+    // up to it and round it and the strokes stay sharp. The column
+    // faces where the camera starts; from behind it reads mirrored
+    // back to sense.
     const std::array<const char *, 5> system = {
         "$\\dot{x} = \\sigma\\,(y - x)$",
         "$\\dot{y} = x\\,(\\rho - z) - y$",
@@ -164,9 +166,11 @@ int main() {
         "\\tfrac{8}{3}$",
     };
     for (std::size_t k = 0; k < system.size(); ++k)
-        world.Label(0.0f, 0.0f, 50.0f, system[k],
-                    {.size = k < 3 ? 36.0f : 26.0f,
-                     .offset = {440.0f, 170.0f - 54.0f * float(k)}});
+        world.Label(27.0f, 44.0f, 34.0f - 5.0f * float(k), system[k],
+                    {.place = sv::LabelPlace::Placard,
+                     .height = k < 3 ? 3.2f : 2.3f,
+                     .normal = {0.77f, -0.64f, 0.0f},
+                     .up = {0.0f, 0.0f, 1.0f}});
 
     // The fixed points, named where they are: the origin, and the pair
     // the current ρ and β put at (±√(β(ρ−1)), ±√(β(ρ−1)), ρ−1).
