@@ -165,29 +165,29 @@ int main() {
     };
     for (std::size_t k = 0; k < system.size(); ++k)
         world.Label(0.0f, 0.0f, 50.0f, system[k],
-                    {.size = k < 3 ? 24.0f : 18.0f,
-                     .offset = {430.0f, 120.0f - 34.0f * float(k)}});
+                    {.size = k < 3 ? 36.0f : 26.0f,
+                     .offset = {440.0f, 170.0f - 54.0f * float(k)}});
 
     // The fixed points, named where they are: the origin, and the pair
     // the current ρ and β put at (±√(β(ρ−1)), ±√(β(ρ−1)), ρ−1).
-    world.Label(0.0f, 0.0f, 0.0f, "$O$", {.size = 18.0f});
+    world.Label(0.0f, 0.0f, 0.0f, "$O$", {.size = 24.0f});
     const std::array<const char *, 2> names = {"$C_+$", "$C_-$"};
     auto critical = world.Labels(names, {.color = {1.0f, 0.95f, 0.75f, 1.0f},
-                                         .size = 20.0f,
-                                         .offset = {0.0f, 10.0f}});
+                                         .size = 28.0f,
+                                         .offset = {0.0f, 12.0f}});
 
     // A label on each head: the trajectory, and its twin under it.
     auto rider_a = world.Label(0.0f, 0.0f, 0.0f, "$\\mathbf{r}(t)$",
                                {.color = {0.55f, 0.8f, 1.0f, 1.0f},
-                                .size = 18.0f,
-                                .offset = {0.0f, 14.0f}});
+                                .size = 24.0f,
+                                .offset = {0.0f, 16.0f}});
     auto rider_b = world.Label(
         0.0f, 0.0f, 0.0f,
         "$\\mathbf{r}'(t),\\quad \\mathbf{r}'(0) = \\mathbf{r}(0) + "
         "10^{-6}\\,\\hat{\\mathbf{x}}$",
         {.color = {1.0f, 0.62f, 0.32f, 1.0f},
-         .size = 16.0f,
-         .offset = {0.0f, -30.0f}});
+         .size = 20.0f,
+         .offset = {0.0f, -40.0f}});
 
     // Where the flow spends its time along z, over the trail.
     std::vector<float> zs(kTrail, 0.0f);
