@@ -308,8 +308,10 @@ Next: 3-D scene kinds, and more than one window.
   the theme tints it. In the world, `world.Labels`/`world.Label` is an
   item the shape of `Wire` — positions a channel, texts fixed, each
   rasterized at registration into the item's own atlas and drawn as a
-  camera-facing quad sized in PIXELS in the overlay pass, at its
-  anchor's depth. A formula is STATIC (a changing number goes beside it
+  camera-facing quad sized in POINTS (the view carries the display's
+  density; a pixel size was half-height with hairline strokes on
+  retina) in the overlay pass, at its anchor's depth. A formula is
+  STATIC (a changing number goes beside it
   in the mono face); a broken one is a refusal at registration with the
   parser's sentence, and the label keeps its source as plain text; a
   formula taller than the line overlaps the next row. MicroTeX's font

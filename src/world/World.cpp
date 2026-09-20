@@ -52,6 +52,9 @@ WorldView view_of(const impl::WorldState &w, std::uint32_t tw, std::uint32_t th,
     const impl::Mat4 v = w.camera.view();
     const impl::Mat4 p = w.camera.proj(aspect, znear);
     const impl::Mat4 vp = p * v;
+    // The rect is in window points and the target in pixels; their
+    // ratio is the display's density. Unknown before a UI frame: 1.
+    const float scale = w.rect[2] > 0.0f && tw ? float(tw) / w.rect[2] : 1.0f;
     return {.world_to_clip = vp,
             .world_to_view = v,
             .view_to_clip = p,
@@ -61,6 +64,7 @@ WorldView view_of(const impl::WorldState &w, std::uint32_t tw, std::uint32_t th,
             .tw = tw,
             .th = th,
             .focal_px = w.camera.focal_px(th),
+            .scale = scale,
             .orthographic = w.camera.orthographic(),
             .frustum = impl::frustum_of(vp)};
 }

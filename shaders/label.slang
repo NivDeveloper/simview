@@ -12,9 +12,11 @@
 // MUST MATCH src/world/Label.cpp's LabelParams, field for field.
 struct LParams {
     float4 color;
-    float2 offset;  // pixels from the anchor, +y up
-    float density;  // atlas pixels per screen pixel
+    float2 offset;  // points from the anchor, +y up
+    float density;  // atlas pixels per point
     uint count;
+    float scale;    // framebuffer pixels per point
+    float pad0, pad1, pad2;
 };
 
 [[vk::binding(1, 0)]] StructuredBuffer<float> positions; // xyz per label
@@ -46,13 +48,15 @@ L2F vsmain(uint vI : SV_VertexID) {
 
     const float4 uv = rects[i * 2u];
     const float4 size = rects[i * 2u + 1u];
-    const float w = size.x / lp.density, h = size.y / lp.density;
+    // Atlas pixels to points, then points to the framebuffer's pixels.
+    const float w = size.x / lp.density * lp.scale;
+    const float h = size.y / lp.density * lp.scale;
 
     const float3 p = float3(positions[i * 3u + 0u], positions[i * 3u + 1u],
                             positions[i * 3u + 2u]);
     float4 clip = mul(vp.world_to_clip, float4(p, 1.0f));
-    const float2 px = float2(lp.offset.x + (fx - 0.5f) * w,
-                             lp.offset.y + fy * h);
+    const float2 px = float2(lp.offset.x * lp.scale + (fx - 0.5f) * w,
+                             lp.offset.y * lp.scale + fy * h);
     clip.xy += px * 2.0f * vp.viewport.zw * clip.w;
     o.pos = clip;
     // Row 0 of the bitmap is its top, which is the quad's top.
