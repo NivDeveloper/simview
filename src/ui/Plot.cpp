@@ -36,8 +36,8 @@ bool axis_ok(const AxisDesc &d, const char *which) {
     return true;
 }
 
-void copy_axis(AxisState &to, const AxisDesc &from) {
-    to.label = from.label ? from.label : "";
+void copy_axis(App *a, AxisState &to, const AxisDesc &from) {
+    to.label = text_intern(a->ui.tex, from.label);
     to.desc = from;
     to.desc.label = nullptr; // the copy above is the one that lives
 }
@@ -62,11 +62,11 @@ Plot plot_create(App *a, const PlotDesc &d) {
     PlotState &st = a->plots.emplace_back();
     st.slot = a->windows++;
     st.app = a;
-    st.title = d.title;
+    st.title = text_intern(a->ui.tex, d.title);
     st.palette = d.palette;
     st.derive = d.derive;
-    copy_axis(st.x, d.x);
-    copy_axis(st.y, d.y);
+    copy_axis(a, st.x, d.x);
+    copy_axis(a, st.y, d.y);
 
     a->ui.cbs.push_front(
         {[](void *u) { plot_draw(*static_cast<PlotState *>(u)); }, &st});
@@ -92,11 +92,11 @@ Plot plot3d_create(App *a, const Plot3DDesc &d) {
     st.slot = a->windows++;
     st.app = a;
     st.family = Family::Plot3D;
-    st.title = d.title;
+    st.title = text_intern(a->ui.tex, d.title);
     st.palette = d.palette;
-    copy_axis(st.x, d.x);
-    copy_axis(st.y, d.y);
-    copy_axis(st.z, d.z);
+    copy_axis(a, st.x, d.x);
+    copy_axis(a, st.y, d.y);
+    copy_axis(a, st.z, d.z);
 
     a->ui.cbs.push_front(
         {[](void *u) { plot_draw(*static_cast<PlotState *>(u)); }, &st});
@@ -138,8 +138,9 @@ bool plot_series(Plot p, const SeriesDesc &d) {
     }
     // Identity is the name, except ErrorBars, which DECORATE a series
     // by sharing its name and so take its colour and legend entry.
+    const std::string name = text_intern(st->app->ui.tex, d.name);
     for (const SeriesState &s : st->series)
-        if (s.name == d.name) {
+        if (s.name == name) {
             const bool decorates =
                 d.kind == SeriesKind::ErrorBars &&
                 (s.kind == SeriesKind::Bars || s.kind == SeriesKind::Line ||
@@ -157,7 +158,7 @@ bool plot_series(Plot p, const SeriesDesc &d) {
         }
 
     SeriesState &s = st->series.emplace_back();
-    s.name = d.name;
+    s.name = name;
     s.kind = d.kind;
     s.dtype = d.dtype;
     for (int i = 0; i < 4; ++i)
@@ -184,7 +185,7 @@ Panel panel_create(App *a, const char *title) {
                Panel{};
 
     PanelState &st = a->panels.emplace_back();
-    st.title = title;
+    st.title = text_intern(a->ui.tex, title);
     st.mono = a->ui.mono;
     st.slot = a->windows++;
     st.app = a;
@@ -289,7 +290,7 @@ bool panel_widget(Panel p, const WidgetDesc &d) {
         st->open.pop_back();
 
     WidgetState &w = st->widgets.emplace_back();
-    w.label = d.label ? d.label : "";
+    w.label = text_intern(st->app->ui.tex, d.label);
     w.fmt = d.fmt ? d.fmt : "%.3g";
     // Copied, like every label: an option list is usually a braced
     // temporary, and the array it lives in dies with the call.
@@ -359,8 +360,10 @@ Panel plot_controls(Plot p) {
     PlotState *st = static_cast<PlotState *>(p.p);
     if (!st)
         return set_error("controls need a plot to sit on"), Panel{};
-    if (!st->controls)
+    if (!st->controls) {
         st->controls = std::make_unique<PanelState>();
+        st->controls->app = st->app;
+    }
     return Panel{st->controls.get()};
 }
 
@@ -368,8 +371,10 @@ Panel plot_tools(Plot p) {
     PlotState *st = static_cast<PlotState *>(p.p);
     if (!st)
         return set_error("a plot's tools need a plot"), Panel{};
-    if (!st->tools)
+    if (!st->tools) {
         st->tools = std::make_unique<PanelState>();
+        st->tools->app = st->app;
+    }
     return Panel{st->tools.get()};
 }
 

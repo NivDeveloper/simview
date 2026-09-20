@@ -292,15 +292,24 @@ void ui_fonts(impl::UiState &ui) {
     cfg.FontDataOwnedByAtlas = false;
     cfg.OversampleH = 2;
     cfg.OversampleV = 1;
+    // Formulas ride BOTH faces as a merged source: the codepoints a
+    // label's `$...$` runs became are glyphs this loader rasterizes
+    // at the face's baked size (docs/text.md).
+    ImFontConfig tex;
+    tex.MergeMode = true;
+    tex.FontLoader = impl::tex_font_loader();
+    tex.FontLoaderData = &ui.tex;
     ui.sans = io.Fonts->AddFontFromMemoryTTF(
         const_cast<unsigned char *>(sv_font_sans), int(sizeof sv_font_sans),
         0.0f, &cfg);
+    io.Fonts->AddFont(&tex);
     // A second face for NUMBERS. Digits that do not share a width make
     // a column of readouts jump as the last figure changes, which is
     // the one thing a reader is watching for.
     ui.mono = io.Fonts->AddFontFromMemoryTTF(
         const_cast<unsigned char *>(sv_font_mono), int(sizeof sv_font_mono),
         0.0f, &cfg);
+    io.Fonts->AddFont(&tex);
 }
 
 void ui_style(impl::UiState &ui, const Theme &t) {

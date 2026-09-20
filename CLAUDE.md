@@ -292,6 +292,31 @@ Next: 3-D scene kinds, and more than one window.
   frame that draws it. `derive_check` asks the PICTURE which quadrant
   the density lit, because an orientation bug in a 2-D histogram passes
   every arithmetic assertion there is.
+- **A formula is a character, and TeX is between dollar signs.** Any
+  label — a plot's title, an axis, a series, a panel, a widget — takes
+  `$...$`, and `text_intern` rewrites each run into ONE private-use
+  codepoint at registration; an ImGui font loader (`src/text/TexFont`)
+  rasterizes it at the face's baked size, so a legend entry, a tooltip
+  and a rotated axis label draw it by the text path they already have.
+  MicroTeX (hash-pinned, built from `lib/` like imgui, path mode) is
+  the parser and the layout engine and NOTHING else: its backends are
+  not here, and `src/text/Tex.cpp` is the whole platform — a coverage
+  rasterizer (`Raster.h`, font-rs's accumulation, proven by
+  `raster_check` with no device) under MicroTeX's `Graphics2D`, over
+  Latin Modern Math embedded by CMake from the pinned checkout as the
+  UI faces are. One raster per (formula, pixel size), coverage only:
+  the theme tints it. In the world, `world.Labels`/`world.Label` is an
+  item the shape of `Wire` — positions a channel, texts fixed, each
+  rasterized at registration into the item's own atlas and drawn as a
+  camera-facing quad sized in PIXELS in the overlay pass, at its
+  anchor's depth. A formula is STATIC (a changing number goes beside it
+  in the mono face); a broken one is a refusal at registration with the
+  parser's sentence, and the label keeps its source as plain text; a
+  formula taller than the line overlaps the next row. MicroTeX's font
+  registry is the one process-wide static, held by the first user and
+  released by the last. No public header names it (lint rule (b)), and
+  `src/text/` reaches nothing but core (lint). `docs/text.md` is the
+  decision record.
 - **The UI layer is ImGui, and the scene stays on the swapchain.**
   ImGui composites over it in a second LOAD pass — ui_draw is the
   app's ONE raw-Vulkan seam (dynamic rendering around the backend's
@@ -506,14 +531,14 @@ include/simview/   the installed surface: simview.h (umbrella),
                    Types.h, App.h, Scene.h, Plots.h, Panel.h, Event.h,
                    gpud.h (the door); scene/{Field,Particles,Lines}.h
                    — a kind's public half is ONE file here;
-                   World.h + world/Cloud.h the 3D stratum's;
-                   sync/Sync.h
+                   World.h + world/{Cloud,Wire,Label}.h the 3D
+                   stratum's; sync/Sync.h
 third_party/       vendored deps, one dir each, PIN + LICENSE
                    required (README.md is the contract; exempt from
                    the format gate, never from the warning flags)
 src/               folded by LAYER, not by stratum (the namespace
-                   already carries that): core/ render/ platform/
-                   scene/ world/ ui/ door/ sync/ testing/. A feature
+                   already carries that): core/ render/ text/
+                   platform/ scene/ world/ ui/ door/ sync/ testing/. A feature
                    is one folder; its exported and internal halves are
                    files in it
 src/core/App.h     the composed App: each member's type from its own
@@ -532,6 +557,11 @@ src/render/        the bottom of the drawing stack, under BOTH
                    reaches nothing but core (lint). It exists
                    because a second consumer appeared — the world's
                    shadow map — since removed, the hoist stays
+src/text/          beside render/, under both strata: a formula is
+                   pixels. Raster.h (coverage, no SDK type), Tex.cpp
+                   (MicroTeX's Graphics2D over it, the embedded math
+                   font), TexFont.cpp (the ImGui loader, ui/'s alone).
+                   Reaches nothing but core (lint); docs/text.md
 src/scene/         a kind is ONE file: state, uniform block, shaders,
                    KindOps, and its exported functions. Nothing else
                    names a kind
