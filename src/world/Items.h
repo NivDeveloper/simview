@@ -31,6 +31,10 @@ struct WorldView {
     // Pixels per world unit at unit view depth; perspective divides
     // by the depth, orthographic does not.
     float focal_px = 0.0f;
+    // Framebuffer pixels per window POINT: 2 on a retina display. A
+    // size a caller gives in points is scaled by it, so a label reads
+    // the same on every display, as the UI's text does.
+    float scale = 1.0f;
     bool orthographic = false;
     // The planes this frame draws inside of. The world tests items
     // against it before their submit; an item that wants it for its

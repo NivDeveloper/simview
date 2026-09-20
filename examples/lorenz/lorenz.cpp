@@ -152,8 +152,8 @@ int main() {
                               .shape = sv::CloudShape::Sphere});
 
     // The system, beside the attractor: every line anchored to the
-    // same world point over its centre, each hung a row lower by a
-    // PIXEL offset, so the column stays a column from any angle.
+    // same world point over its centre, each hung a row lower by an
+    // offset in POINTS, so the column stays a column from any angle.
     const std::array<const char *, 5> system = {
         "$\\dot{x} = \\sigma\\,(y - x)$",
         "$\\dot{y} = x\\,(\\rho - z) - y$",
