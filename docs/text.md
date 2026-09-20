@@ -62,6 +62,35 @@ storage buffers, one sampler after them. Reusing ImGui's atlas would
 have meant wrapping the backend's `VkImage` in nvrhi; two atlases and
 one rasterizer is the cheaper seam.
 
+**Three placements, one item.** `LabelDesc::place` chooses. `Screen`
+is the caption above: faces the camera, sized in points, coverage.
+`Billboard` faces the camera with a WORLD height, so it shrinks with
+distance. `Placard` is a rectangle in the world, spanned by an up and
+a normal, with a world height: you orbit it, it foreshortens, and
+from behind it reads mirrored back to sense. Both world placements
+draw in the transparent pass, depth-tested and sorted with the rest;
+a placard has bounds the world culls by and a `pick` hook, so it can
+be clicked and followed like a point.
+
+**The world placements sample a distance field, not coverage.** A
+bitmap magnified ten times goes soft; a field does not. msdfgen's
+core (hash-pinned, MIT, no `ext/`, no FreeType) makes a three-channel
+field over the formula's OUTLINES — and the outlines are exactly what
+MicroTeX already hands the rasterizer, so `Tex.cpp` has a second
+`Graphics2D` that COLLECTS contours into one `msdfgen::Shape` instead
+of filling them. Every symbol is a contour (the letters, ∑ and ∫ at
+display size, the radical sign, the extensible delimiters), every
+rule a rectangle, so the whole formula is one shape and the field is
+made once over it at 48 pixels an em with a 6-pixel range. Overlaps —
+the radical's rule over its sign, an accent over its base — are
+unioned by msdfgen's overlap support after `orientContours`. The
+fragment shader takes the median of the three channels against a
+range derived from `fwidth`, so the edge is one pixel soft at any
+magnification; `tex_check` flies to a placard until its radical fills
+the window and asks for the bar as ONE run with shades at its edge.
+The atlas is RGBA8 for both kinds: coverage in every channel, a field
+in three.
+
 ## Rules
 
 - **A formula is static.** Numbers that change every frame go beside
@@ -92,11 +121,11 @@ beside `simview_imgui`.
 
 ## Not done, and why
 
-- **Signed-distance labels.** A world label rasterized at 2x is crisp
-  at the size it was made for and soft when the camera is far. An SDF
-  is a different fill in the same rasterizer and a different fragment
-  shader; the cache key already has room. Wait for a study that needs
-  it.
+- **A distance field for the SCREEN placement.** Coverage at 2x is
+  crisp at the size a caption is made for; a field would let one
+  bitmap serve every theme font size, at the cost of the rounder
+  corners a field gives small text. Not worth it until a caption is
+  drawn at several sizes.
 - **A `depth = false` label.** Every pass in the table depth-tests; a
   label always on top wants a pass that does not, and a pass is a
   bigger change than a flag.

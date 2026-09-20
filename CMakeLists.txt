@@ -255,6 +255,30 @@ else()
     target_compile_options(simview_microtex PRIVATE -w)
 endif()
 
+# Distance fields for labels that live IN the world: msdfgen's core
+# turns the same outlines MicroTeX hands the rasterizer into a
+# multi-channel field, so a placard stays sharp however close the
+# camera comes. Core only — no FreeType, no ext/ — pinned by hash.
+FetchContent_Declare(msdfgen
+    GIT_REPOSITORY https://github.com/chlumsky/msdfgen
+    # MIT; the core's CMake is not run (see microtex above)
+    GIT_TAG        1c106ed8117893bf943e577f62eb0665fb271e46
+    SOURCE_SUBDIR  cmake-not-used)
+FetchContent_MakeAvailable(msdfgen)
+file(GLOB msdfgen_SRCS CONFIGURE_DEPENDS ${msdfgen_SOURCE_DIR}/core/*.cpp)
+add_library(simview_msdfgen STATIC ${msdfgen_SRCS})
+target_include_directories(simview_msdfgen PUBLIC ${msdfgen_SOURCE_DIR})
+target_compile_definitions(simview_msdfgen PUBLIC MSDFGEN_USE_CPP11
+                           MSDFGEN_PUBLIC=)
+set_target_properties(simview_msdfgen PROPERTIES
+    CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+    target_compile_options(simview_msdfgen PRIVATE /w /utf-8)
+else()
+    target_compile_options(simview_msdfgen PRIVATE -w)
+endif()
+
 # The math typeface, embedded as the UI's two are: Latin Modern Math
 # (OFL-1.1, credits in res/lm-math/README of the pinned checkout) as
 # MicroTeX's .clm2 form — the glyph outlines are in it, which is what
@@ -318,7 +342,8 @@ target_include_directories(simview PUBLIC
 target_link_libraries(simview PUBLIC gpud::gpud simview_imgui simview_implot
                               simview_implot3d
                               PRIVATE gpud::vulkan SDL3::SDL3 Vulkan::Headers
-                                      nvrhi_vk nvrhi simview_microtex)
+                                      nvrhi_vk nvrhi simview_microtex
+                                      simview_msdfgen)
 # NVRHI's Vulkan target propagates VK_USE_PLATFORM_WIN32_KHR, which drags
 # windows.h — and its min/max macros — into every TU that sees vulkan.h.
 # NVRHI compiles itself with NOMINMAX; so do we.
@@ -357,7 +382,7 @@ endif()
 # Both archives: without simview_imgui the installed library has
 # undefined ImGui symbols and nobody can link it.
 install(TARGETS simview simview_imgui simview_implot simview_implot3d
-        simview_microtex ARCHIVE DESTINATION lib)
+        simview_microtex simview_msdfgen ARCHIVE DESTINATION lib)
 install(DIRECTORY include/simview DESTINATION include)
 
 if(SIMVIEW_BUILD_EXAMPLES)
