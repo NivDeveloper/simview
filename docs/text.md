@@ -48,8 +48,14 @@ the shape of `Wire`: positions are a channel (host, `Sync`, or a
 producer's buffer through the door), the texts are fixed. Each is
 rasterized at registration into the item's own atlas — an nvrhi R8
 texture, shelf-packed — and drawn as a camera-facing quad sized in
-PIXELS in the overlay pass, hanging from its anchor by a pixel offset
-and taking the anchor's depth, so geometry in front hides it. The
+POINTS in the overlay pass, hanging from its anchor by a point offset
+and taking the anchor's depth, so geometry in front hides it. Points,
+not pixels: the view carries the display's density (the target's
+pixels over the rect's points), so a 24-point label on a retina
+display is 48 pixels tall and reads as the UI's text does — the first
+draw was in pixels, and every label was half its size with hairline
+strokes on the machine it was written on. The bitmap is rasterized at
+2x so that display sees it crisp. The
 world's pipeline cache learned a texture slot for it
 (`WorldItemOps::texture_count`): sampled textures sit after the
 storage buffers, one sampler after them. Reusing ImGui's atlas would

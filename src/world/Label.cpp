@@ -50,6 +50,8 @@ struct LabelParams {
     float offset[2];
     float density;
     std::uint32_t count;
+    float scale;
+    float pad[3];
 };
 
 LabelState &state_of(impl::WorldItem &it) {
@@ -218,6 +220,7 @@ void draw(impl::WorldItem &it, const DrawCmd &, nvrhi::ICommandList *cl,
     p.offset[1] = ls.offset[1];
     p.density = kDensity;
     p.count = count;
+    p.scale = view.scale;
     cl->setGraphicsState(
         nvrhi::GraphicsState()
             .setPipeline(pe->pipeline)
