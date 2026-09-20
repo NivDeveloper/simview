@@ -6,6 +6,7 @@
 #include <MathFont.h>
 #include <graphic/graphic.h>
 #include <microtex.h>
+#include <msdfgen.h>
 #include <unimath/font_src.h>
 
 #include <algorithm>
@@ -162,6 +163,160 @@ class Canvas final : public microtex::Graphics2D {
     std::vector<std::uint8_t> cov_, out_;
 };
 
+// The same interface, collecting instead of filling: every path
+// becomes a contour of msdfgen's shape, a rectangle four lines. One
+// shape for the whole formula, so the field is made once over it.
+class Outline final : public microtex::Graphics2D {
+  public:
+    msdfgen::Shape &shape() { return shape_; }
+
+    void setColor(microtex::color c) override { color_ = c; }
+    microtex::color getColor() const override { return color_; }
+    void setStroke(const microtex::Stroke &s) override { stroke_ = s; }
+    const microtex::Stroke &getStroke() const override { return stroke_; }
+    void setStrokeWidth(float w) override { stroke_.lineWidth = w; }
+    void setDash(const std::vector<float> &) override {}
+    std::vector<float> getDash() override { return {}; }
+    microtex::sptr<microtex::Font> getFont() const override { return font_; }
+    void setFont(const microtex::sptr<microtex::Font> &f) override {
+        font_ = f;
+    }
+    float getFontSize() const override { return size_; }
+    void setFontSize(float s) override { size_ = s; }
+
+    void translate(float dx, float dy) override {
+        e_ += a_ * dx + c_ * dy;
+        f_ += b_ * dx + d_ * dy;
+    }
+
+    void scale(float sx, float sy) override {
+        a_ *= sx;
+        b_ *= sx;
+        c_ *= sy;
+        d_ *= sy;
+    }
+
+    void rotate(float angle) override {
+        const float cs = std::cos(angle), sn = std::sin(angle);
+        const float a = a_ * cs + c_ * sn, b = b_ * cs + d_ * sn;
+        const float c = -a_ * sn + c_ * cs, d = -b_ * sn + d_ * cs;
+        a_ = a;
+        b_ = b;
+        c_ = c;
+        d_ = d;
+    }
+
+    void rotate(float angle, float px, float py) override {
+        translate(px, py);
+        rotate(angle);
+        translate(-px, -py);
+    }
+
+    void reset() override {
+        a_ = d_ = 1.0f;
+        b_ = c_ = e_ = f_ = 0.0f;
+    }
+
+    float sx() const override { return std::hypot(a_, b_); }
+    float sy() const override { return std::hypot(c_, d_); }
+    void drawGlyph(microtex::u16, float, float) override {}
+    bool beginPath(microtex::i32) override { return false; }
+
+    void moveTo(float x, float y) override {
+        closePath();
+        contour_ = &shape_.addContour();
+        start_ = cur_ = at(x, y);
+    }
+
+    void lineTo(float x, float y) override {
+        const msdfgen::Point2 p = at(x, y);
+        if (contour_ && !same(p, cur_))
+            contour_->addEdge(msdfgen::EdgeHolder(cur_, p));
+        cur_ = p;
+    }
+
+    void cubicTo(float x1, float y1, float x2, float y2, float x3,
+                 float y3) override {
+        const msdfgen::Point2 p = at(x3, y3);
+        if (contour_ && !same(p, cur_))
+            contour_->addEdge(
+                msdfgen::EdgeHolder(cur_, at(x1, y1), at(x2, y2), p));
+        cur_ = p;
+    }
+
+    void quadTo(float x1, float y1, float x2, float y2) override {
+        const msdfgen::Point2 p = at(x2, y2);
+        if (contour_ && !same(p, cur_))
+            contour_->addEdge(msdfgen::EdgeHolder(cur_, at(x1, y1), p));
+        cur_ = p;
+    }
+
+    void closePath() override {
+        if (contour_ && !same(cur_, start_))
+            contour_->addEdge(msdfgen::EdgeHolder(cur_, start_));
+        contour_ = nullptr;
+    }
+
+    void fillPath(microtex::i32) override { closePath(); }
+
+    void drawLine(float x1, float y1, float x2, float y2) override {
+        const float dx = x2 - x1, dy = y2 - y1;
+        const float len = std::hypot(dx, dy);
+        if (len <= 0.0f)
+            return;
+        const float hw = std::max(stroke_.lineWidth, 0.0f) * 0.5f;
+        const float nx = -dy / len * hw, ny = dx / len * hw;
+        moveTo(x1 + nx, y1 + ny);
+        lineTo(x2 + nx, y2 + ny);
+        lineTo(x2 - nx, y2 - ny);
+        lineTo(x1 - nx, y1 - ny);
+        closePath();
+    }
+
+    void drawRect(float x, float y, float w, float h) override {
+        drawLine(x, y, x + w, y);
+        drawLine(x + w, y, x + w, y + h);
+        drawLine(x + w, y + h, x, y + h);
+        drawLine(x, y + h, x, y);
+    }
+
+    void fillRect(float x, float y, float w, float h) override {
+        moveTo(x, y);
+        lineTo(x + w, y);
+        lineTo(x + w, y + h);
+        lineTo(x, y + h);
+        closePath();
+    }
+
+    void drawRoundRect(float x, float y, float w, float h, float,
+                       float) override {
+        drawRect(x, y, w, h);
+    }
+
+    void fillRoundRect(float x, float y, float w, float h, float,
+                       float) override {
+        fillRect(x, y, w, h);
+    }
+
+  private:
+    msdfgen::Point2 at(float x, float y) const {
+        return {double(a_ * x + c_ * y + e_), double(b_ * x + d_ * y + f_)};
+    }
+
+    static bool same(msdfgen::Point2 p, msdfgen::Point2 q) {
+        return std::fabs(p.x - q.x) < 1e-6 && std::fabs(p.y - q.y) < 1e-6;
+    }
+
+    float a_ = 1.0f, b_ = 0.0f, c_ = 0.0f, d_ = 1.0f, e_ = 0.0f, f_ = 0.0f;
+    microtex::color color_ = microtex::black;
+    microtex::Stroke stroke_{};
+    microtex::sptr<microtex::Font> font_;
+    float size_ = 0.0f;
+    msdfgen::Shape shape_;
+    msdfgen::Contour *contour_ = nullptr;
+    msdfgen::Point2 start_{}, cur_{};
+};
+
 // Every glyph the font knows arrives as a path. What is left for a
 // platform is text in an alphabet the font lacks (CJK), which lays
 // out as nothing rather than refusing the formula around it.
@@ -261,6 +416,77 @@ bool tex_raster(const std::string &tex, float px, TexBitmap &out) {
     out.ascent = float(pad) + r->getBaseline() * float(lh);
     out.advance = float(lw);
     out.a = g.take();
+    return true;
+}
+
+bool tex_msdf(const std::string &tex, float px, float range, TexBitmap &out) {
+    if (holders <= 0)
+        return set_error("a formula was asked for before the math font was "
+                         "acquired"),
+               false;
+    if (!(px > 0.0f))
+        return set_error("a formula needs a size above zero"), false;
+    if (!(range > 0.0f))
+        return set_error("a distance field needs a range above zero"), false;
+
+    std::unique_ptr<microtex::Render> r;
+    try {
+        r.reset(microtex::MicroTeX::parse(tex, 0, px, px * 0.25f,
+                                          microtex::black, false));
+    } catch (const std::exception &e) {
+        return set_error("the formula \"" + tex +
+                         "\" would not parse: " + e.what()),
+               false;
+    } catch (...) {
+        return set_error("the formula \"" + tex + "\" would not parse"), false;
+    }
+    if (!r)
+        return set_error("the formula \"" + tex + "\" would not parse"), false;
+
+    // The pad holds the field's whole range, so the edge's far side is
+    // in the bitmap and a sample just outside the quad reads "out".
+    const int pad = int(std::ceil(range)) + 2;
+    const int lw = std::max(r->getWidth(), 1), lh = std::max(r->getHeight(), 1);
+    const int w = lw + 2 * pad, h = lh + 2 * pad;
+    Outline g;
+    try {
+        r->draw(g, pad, pad);
+    } catch (const std::exception &e) {
+        return set_error("the formula \"" + tex +
+                         "\" would not draw: " + e.what()),
+               false;
+    } catch (...) {
+        return set_error("the formula \"" + tex + "\" would not draw"), false;
+    }
+
+    // The outlines are y-down, as the bitmap is. Overlaps (a radical's
+    // rule over its sign, an accent over its base) are unioned, not
+    // cut, and the contours are oriented before the field is made.
+    msdfgen::Shape &shape = g.shape();
+    shape.setYAxisOrientation(msdfgen::Y_DOWNWARD);
+    shape.normalize();
+    shape.orientContours();
+    msdfgen::edgeColoringSimple(shape, 3.0);
+    msdfgen::Bitmap<float, 3> field(w, h, msdfgen::Y_DOWNWARD);
+    msdfgen::generateMSDF(field, shape,
+                          msdfgen::Projection(msdfgen::Vector2(1.0, 1.0),
+                                              msdfgen::Vector2(0.0, 0.0)),
+                          msdfgen::Range(double(range)),
+                          msdfgen::MSDFGeneratorConfig(true));
+
+    out.w = w;
+    out.h = h;
+    out.channels = 3;
+    out.ascent = float(pad) + r->getBaseline() * float(lh);
+    out.advance = float(lw);
+    out.a.assign(std::size_t(w) * h * 3, 0);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            for (int c = 0; c < 3; ++c) {
+                const float v = std::clamp(field(x, y)[c], 0.0f, 1.0f);
+                out.a[(std::size_t(y) * w + x) * 3 + c] =
+                    std::uint8_t(v * 255.0f + 0.5f);
+            }
     return true;
 }
 

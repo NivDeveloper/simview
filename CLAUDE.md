@@ -307,11 +307,20 @@ Next: 3-D scene kinds, and more than one window.
   UI faces are. One raster per (formula, pixel size), coverage only:
   the theme tints it. In the world, `world.Labels`/`world.Label` is an
   item the shape of `Wire` — positions a channel, texts fixed, each
-  rasterized at registration into the item's own atlas and drawn as a
-  camera-facing quad sized in POINTS (the view carries the display's
-  density; a pixel size was half-height with hairline strokes on
-  retina) in the overlay pass, at its anchor's depth. A formula is
-  STATIC (a changing number goes beside it
+  rasterized at registration into the item's own atlas — with THREE
+  placements (`LabelDesc::place`): a Screen caption faces the camera
+  sized in POINTS (the view carries the display's density; a pixel
+  size was half-height with hairline strokes on retina) in the overlay
+  pass; a Billboard faces the camera with a world height; a Placard is
+  a rectangle in the world with an up and a normal, culled by its
+  bounds, pickable, mirrored back to readable from behind. The world
+  placements sample a multi-channel DISTANCE FIELD, not coverage:
+  msdfgen's core (hash-pinned, MIT, no ext/) over the same outlines
+  MicroTeX hands the rasterizer, collected into one shape per formula,
+  so a placard's strokes stay sharp with the camera against it —
+  `tex_check` flies to one until its radical fills the window and asks
+  for the bar as ONE run. A formula is STATIC (a changing number goes
+  beside it
   in the mono face); a broken one is a refusal at registration with the
   parser's sentence, and the label keeps its source as plain text; a
   formula taller than the line overlaps the next row. MicroTeX's font
