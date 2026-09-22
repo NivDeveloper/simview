@@ -241,5 +241,27 @@ int main() {
     CHECK_GT(shades(close, 440, 0, 760, 470), std::size_t(8));
     std::printf("(placard close: bar %zu px)\n", bar);
 
+    // An extensible arrow is drawn with a zero-width helper line: a
+    // contour with no inside, which a field made over it once filled
+    // with a blob the size of the label. Text is mostly background,
+    // and a placard of one arrow stays so.
+    const char *const arrow[] = {"$A \\xrightarrow{\\ f\\ } B$"};
+    sv::Labels shaft = world.Labels(arrow, {.place = LabelPlace::Placard,
+                                            .height = 0.3f,
+                                            .normal = {0.0f, -1.0f, 0.0f},
+                                            .up = {0.0f, 0.0f, 1.0f}});
+    REQUIRE(bool(shaft));
+    static const float where[] = {0.0f, 0.0f, -0.55f};
+    CHECK(shaft.Update(where));
+    placard.Update(std::span<const float>{});
+    for (int f = 0; f < 2; ++f)
+        app.Step();
+    Bmp arrows;
+    REQUIRE(harness::shot(app, "tex_arrow", arrows));
+    const std::size_t inked = lit_count(arrows, 440, 0, 760, 470, 60);
+    CHECK_GT(inked, std::size_t(500));
+    CHECK_LT(inked, std::size_t(320 * 470 / 10));
+    std::printf("(arrow placard: %zu lit of %d)\n", inked, 320 * 470);
+
     return check::summary("tex");
 }

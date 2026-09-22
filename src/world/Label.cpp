@@ -25,14 +25,15 @@ namespace {
 constexpr float kDensity = 2.0f;
 constexpr float kFieldPx = 48.0f;
 constexpr float kRange = 6.0f;
-constexpr int kAtlasSize = 1024;
+// The atlas is sized to its contents, up to this a side.
+constexpr int kAtlasMax = 4096;
 
 struct LabelState {
     impl::Channel pos;
     std::vector<std::string> texts;
     std::vector<float> rects;        // 8 per label: u0 v0 u1 v1, w h 0 0
-    std::vector<std::uint8_t> atlas; // RGBA
-    int shelf_x = 0, shelf_y = 0, shelf_h = 0;
+    std::vector<std::uint8_t> atlas; // RGBA, aw * ah
+    int aw = 0, ah = 0;
     bool atlas_dirty = true;
     nvrhi::TextureHandle tex;
     nvrhi::SamplerHandle sampler;
@@ -60,11 +61,12 @@ struct LabelParams {
     std::uint32_t place;
     float height;
     float px_per_em;
-    float normal[4];
+    float right[4];
     float up[4];
     float range;
-    float atlas;
-    float pad[2];
+    float atlas_w;
+    float atlas_h;
+    float normal_z;
 };
 
 LabelState &state_of(impl::WorldItem &it) {
@@ -123,48 +125,81 @@ void resummarize(LabelState &ls) {
     ls.known = box.valid;
 }
 
-// Shelf packing: rows of bitmaps, a new row when one is full. A label
-// that does not fit is a refusal that draws nothing, not a crash.
-// Coverage lands in every channel, a field in its three plus opaque.
-bool pack(LabelState &ls, const impl::TexBitmap &bmp, float *rect) {
-    if (bmp.w > kAtlasSize || bmp.h > kAtlasSize)
-        return false;
-    if (ls.shelf_x + bmp.w > kAtlasSize) {
-        ls.shelf_y += ls.shelf_h + 1;
-        ls.shelf_x = 0;
-        ls.shelf_h = 0;
-    }
-    if (ls.shelf_y + bmp.h > kAtlasSize)
-        return false;
-    for (int y = 0; y < bmp.h; ++y)
-        for (int x = 0; x < bmp.w; ++x) {
-            std::uint8_t *dst =
-                &ls.atlas[(std::size_t(ls.shelf_y + y) * kAtlasSize +
-                           std::size_t(ls.shelf_x + x)) *
-                          4];
-            const std::uint8_t *src =
-                &bmp.a[(std::size_t(y) * std::size_t(bmp.w) + std::size_t(x)) *
-                       std::size_t(bmp.channels)];
-            if (bmp.channels == 3) {
-                dst[0] = src[0];
-                dst[1] = src[1];
-                dst[2] = src[2];
-                dst[3] = 255;
-            } else {
-                dst[0] = dst[1] = dst[2] = dst[3] = src[0];
-            }
+int pow2_at_least(int n) {
+    int p = 64;
+    while (p < n)
+        p *= 2;
+    return p;
+}
+
+// Shelf packing into an atlas sized to what it holds, each side a
+// power of two; a bitmap past the side draws nothing, never crashes.
+// Coverage lands in every channel, a field in its three.
+void pack(LabelState &ls, const std::vector<impl::TexBitmap> &bmps) {
+    int widest = 1;
+    for (const impl::TexBitmap &b : bmps)
+        widest = std::max(widest, b.w + 2);
+    ls.aw = std::min(pow2_at_least(widest), kAtlasMax);
+
+    struct Slot {
+        int x, y;
+    };
+    std::vector<Slot> at(bmps.size(), Slot{-1, -1});
+    int shelf_x = 0, shelf_y = 0, shelf_h = 0;
+    for (std::size_t k = 0; k < bmps.size(); ++k) {
+        const impl::TexBitmap &b = bmps[k];
+        if (b.w == 0 || b.w > ls.aw || b.h > kAtlasMax)
+            continue;
+        if (shelf_x + b.w > ls.aw) {
+            shelf_y += shelf_h + 1;
+            shelf_x = 0;
+            shelf_h = 0;
         }
-    const float s = 1.0f / float(kAtlasSize);
-    rect[0] = float(ls.shelf_x) * s;
-    rect[1] = float(ls.shelf_y) * s;
-    rect[2] = float(ls.shelf_x + bmp.w) * s;
-    rect[3] = float(ls.shelf_y + bmp.h) * s;
-    rect[4] = float(bmp.w);
-    rect[5] = float(bmp.h);
-    rect[6] = rect[7] = 0.0f;
-    ls.shelf_x += bmp.w + 1;
-    ls.shelf_h = std::max(ls.shelf_h, bmp.h);
-    return true;
+        if (shelf_y + b.h > kAtlasMax) {
+            set_error("the label atlas is full — label " + std::to_string(k) +
+                      " and after it draw nothing");
+            break;
+        }
+        at[k] = {shelf_x, shelf_y};
+        shelf_x += b.w + 1;
+        shelf_h = std::max(shelf_h, b.h);
+    }
+    ls.ah = std::min(pow2_at_least(shelf_y + shelf_h + 1), kAtlasMax);
+    ls.atlas.assign(std::size_t(ls.aw) * std::size_t(ls.ah) * 4, 0);
+
+    for (std::size_t k = 0; k < bmps.size(); ++k) {
+        float *rect = &ls.rects[k * 8];
+        const impl::TexBitmap &b = bmps[k];
+        if (at[k].x < 0) {
+            std::fill(rect, rect + 8, 0.0f);
+            continue;
+        }
+        for (int y = 0; y < b.h; ++y)
+            for (int x = 0; x < b.w; ++x) {
+                std::uint8_t *dst =
+                    &ls.atlas[(std::size_t(at[k].y + y) * std::size_t(ls.aw) +
+                               std::size_t(at[k].x + x)) *
+                              4];
+                const std::uint8_t *src =
+                    &b.a[(std::size_t(y) * std::size_t(b.w) + std::size_t(x)) *
+                         std::size_t(b.channels)];
+                if (b.channels == 3) {
+                    dst[0] = src[0];
+                    dst[1] = src[1];
+                    dst[2] = src[2];
+                    dst[3] = 255;
+                } else {
+                    dst[0] = dst[1] = dst[2] = dst[3] = src[0];
+                }
+            }
+        rect[0] = float(at[k].x) / float(ls.aw);
+        rect[1] = float(at[k].y) / float(ls.ah);
+        rect[2] = float(at[k].x + b.w) / float(ls.aw);
+        rect[3] = float(at[k].y + b.h) / float(ls.ah);
+        rect[4] = float(b.w);
+        rect[5] = float(b.h);
+        rect[6] = rect[7] = 0.0f;
+    }
 }
 
 bool bounds(const impl::WorldItem &it, impl::Vec3 *lo, impl::Vec3 *hi) {
@@ -237,8 +272,8 @@ void prepare(impl::WorldItem &it, nvrhi::ICommandList *cl) {
         return;
     ls.tex = it.gpu.dev->createTexture(
         nvrhi::TextureDesc()
-            .setWidth(kAtlasSize)
-            .setHeight(kAtlasSize)
+            .setWidth(std::uint32_t(ls.aw))
+            .setHeight(std::uint32_t(ls.ah))
             .setFormat(nvrhi::Format::RGBA8_UNORM)
             .setInitialState(nvrhi::ResourceStates::ShaderResource)
             .setKeepInitialState(true)
@@ -256,8 +291,7 @@ void prepare(impl::WorldItem &it, nvrhi::ICommandList *cl) {
             .setDebugName("label rects"));
     if (!ls.tex || !ls.sampler || !ls.rect_buf)
         return set_error("labels: atlas creation failed");
-    cl->writeTexture(ls.tex, 0, 0, ls.atlas.data(),
-                     std::size_t(kAtlasSize) * 4);
+    cl->writeTexture(ls.tex, 0, 0, ls.atlas.data(), std::size_t(ls.aw) * 4);
     if (!ls.rects.empty())
         cl->writeBuffer(ls.rect_buf, ls.rects.data(),
                         ls.rects.size() * sizeof(float));
@@ -323,18 +357,19 @@ void draw(impl::WorldItem &it, const DrawCmd &, nvrhi::ICommandList *cl,
     p.place = std::uint32_t(ls.place);
     p.height = ls.height;
     p.px_per_em = kFieldPx;
-    p.normal[0] = right.x;
-    p.normal[1] = right.y;
-    p.normal[2] = right.z;
+    p.right[0] = right.x;
+    p.right[1] = right.y;
+    p.right[2] = right.z;
     p.up[0] = ls.up.x;
     p.up[1] = ls.up.y;
     p.up[2] = ls.up.z;
-    // The placard's own normal rides w, for the side test.
-    p.normal[3] = ls.normal.x;
+    // The placard's own normal rides the spare lanes, for the side test.
+    p.right[3] = ls.normal.x;
     p.up[3] = ls.normal.y;
+    p.normal_z = ls.normal.z;
     p.range = kRange;
-    p.atlas = float(kAtlasSize);
-    p.pad[0] = ls.normal.z;
+    p.atlas_w = float(ls.aw);
+    p.atlas_h = float(ls.ah);
     cl->setGraphicsState(
         nvrhi::GraphicsState()
             .setPipeline(pe->pipeline)
@@ -452,25 +487,22 @@ Labels labels_new(World w, const LabelDesc &d, const char *const *texts,
     // the label draws its source as plain text instead.
     auto st = std::make_unique<LabelState>();
     st->acquired = true;
-    st->atlas.assign(std::size_t(kAtlasSize) * kAtlasSize * 4, 0);
     st->rects.assign(count * 8, 0.0f);
     const float px = world ? kFieldPx : d.size * kDensity;
     const auto make = [&](const std::string &tex, TexBitmap &bmp) {
         return world ? tex_msdf(tex, px, kRange, bmp)
                      : tex_raster(tex, px, bmp);
     };
+    std::vector<TexBitmap> bmps(count);
     for (std::size_t k = 0; k < count; ++k) {
         st->texts.emplace_back(texts[k]);
-        TexBitmap bmp;
-        if (!make(st->texts.back(), bmp)) {
+        if (!make(st->texts.back(), bmps[k])) {
             const std::string plain = "\\text{" + st->texts.back() + "}";
-            if (!make(plain, bmp))
-                continue;
+            if (!make(plain, bmps[k]))
+                bmps[k] = TexBitmap{};
         }
-        if (!pack(*st, bmp, &st->rects[k * 8]))
-            set_error("the label atlas is full — label " + std::to_string(k) +
-                      " draws nothing");
     }
+    pack(*st, bmps);
 
     WorldItem &it =
         world_item_add(*ws, world ? &kLabelWorldOps : &kLabelScreenOps);
