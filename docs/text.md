@@ -83,7 +83,17 @@ display size, the radical sign, the extensible delimiters), every
 rule a rectangle, so the whole formula is one shape and the field is
 made once over it at 48 pixels an em with a 6-pixel range. Overlaps —
 the radical's rule over its sign, an accent over its base — are
-unioned by msdfgen's overlap support after `orientContours`. The
+unioned by msdfgen's overlap support. Orientation is settled PER
+FILL, one glyph or one rule at a time, not over the whole shape: an
+extensible arrow is stacked extender glyphs that overlap without
+nesting, and `orientContours` read over all of them reversed some and
+filled the field with a blob the size of the label (`tex_check`
+stands a placard of one `\xrightarrow` and asks that it stay mostly
+background). A sliver — a hairline helper rule under half a pixel of
+mean thickness — is dropped as it closes, since it fills as nothing
+and fields as anything. The label atlas is sized to its contents
+(each side the power of two that holds them, to 4096), so a long
+line is not lost to a fixed square. The
 fragment shader takes the median of the three channels against a
 range derived from `fwidth`, so the edge is one pixel soft at any
 magnification; `tex_check` flies to a placard until its radical fills
@@ -110,6 +120,12 @@ in three.
   (an App's table, a labels item) and released with the last.
 - **The parser throws; the impl does not.** `tex_raster` is the
   boundary: every exception becomes a `false` and a sentence.
+- **What MicroTeX does not know it prints as text**, without an error:
+  `\hbar` and `\slashed` come out as the words. Use `\hslash` and
+  `\not{p}`. Everything the `dirac` showcase uses — `pmatrix`, an
+  `array` with `\hline` and a `|` rule, `cases`, `\underbrace`,
+  `\xrightarrow`, `\boxed`, `\vdots`/`\ddots`, `\operatorname`,
+  `\mathbb`, `\boldsymbol`, `\left\{`, `\lfloor` — it does.
 
 ## What it costs
 
