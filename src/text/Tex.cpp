@@ -226,12 +226,13 @@ class Outline final : public microtex::Graphics2D {
         closePath();
         contour_ = &shape_.addContour();
         start_ = cur_ = at(x, y);
+        area_ = perimeter_ = 0.0;
     }
 
     void lineTo(float x, float y) override {
         const msdfgen::Point2 p = at(x, y);
         if (contour_ && !same(p, cur_))
-            contour_->addEdge(msdfgen::EdgeHolder(cur_, p));
+            step(msdfgen::EdgeHolder(cur_, p), p);
         cur_ = p;
     }
 
@@ -239,25 +240,33 @@ class Outline final : public microtex::Graphics2D {
                  float y3) override {
         const msdfgen::Point2 p = at(x3, y3);
         if (contour_ && !same(p, cur_))
-            contour_->addEdge(
-                msdfgen::EdgeHolder(cur_, at(x1, y1), at(x2, y2), p));
+            step(msdfgen::EdgeHolder(cur_, at(x1, y1), at(x2, y2), p), p);
         cur_ = p;
     }
 
     void quadTo(float x1, float y1, float x2, float y2) override {
         const msdfgen::Point2 p = at(x2, y2);
         if (contour_ && !same(p, cur_))
-            contour_->addEdge(msdfgen::EdgeHolder(cur_, at(x1, y1), p));
+            step(msdfgen::EdgeHolder(cur_, at(x1, y1), p), p);
         cur_ = p;
     }
 
+    // A sliver — a hairline helper rule — fills as nothing but fields
+    // as anything between its two long edges. Area over perimeter is
+    // a mean thickness; under half a pixel it is dropped.
     void closePath() override {
         if (contour_ && !same(cur_, start_))
-            contour_->addEdge(msdfgen::EdgeHolder(cur_, start_));
+            step(msdfgen::EdgeHolder(cur_, start_), start_);
+        if (contour_ && (contour_->edges.size() < 2 ||
+                         std::fabs(area_) * 0.5 < 0.25 * perimeter_))
+            shape_.contours.pop_back();
         contour_ = nullptr;
     }
 
-    void fillPath(microtex::i32) override { closePath(); }
+    void fillPath(microtex::i32) override {
+        closePath();
+        orient();
+    }
 
     void drawLine(float x1, float y1, float x2, float y2) override {
         const float dx = x2 - x1, dy = y2 - y1;
@@ -271,6 +280,7 @@ class Outline final : public microtex::Graphics2D {
         lineTo(x2 - nx, y2 - ny);
         lineTo(x1 - nx, y1 - ny);
         closePath();
+        orient();
     }
 
     void drawRect(float x, float y, float w, float h) override {
@@ -286,6 +296,7 @@ class Outline final : public microtex::Graphics2D {
         lineTo(x + w, y + h);
         lineTo(x, y + h);
         closePath();
+        orient();
     }
 
     void drawRoundRect(float x, float y, float w, float h, float,
@@ -299,12 +310,37 @@ class Outline final : public microtex::Graphics2D {
     }
 
   private:
+    // Orientation is settled per FILL — one glyph, one rule — where
+    // outer and hole are what they seem; over the whole formula an
+    // arrow's overlapping extenders got some reversed (docs/text.md).
+    void orient() {
+        std::vector<msdfgen::Contour> &all = shape_.contours;
+        if (oriented_ >= all.size())
+            return;
+        msdfgen::Shape part;
+        for (std::size_t i = oriented_; i < all.size(); ++i)
+            part.addContour(std::move(all[i]));
+        all.resize(oriented_);
+        part.orientContours();
+        for (msdfgen::Contour &c : part.contours)
+            all.push_back(std::move(c));
+        oriented_ = all.size();
+    }
+
     msdfgen::Point2 at(float x, float y) const {
         return {double(a_ * x + c_ * y + e_), double(b_ * x + d_ * y + f_)};
     }
 
     static bool same(msdfgen::Point2 p, msdfgen::Point2 q) {
         return std::fabs(p.x - q.x) < 1e-6 && std::fabs(p.y - q.y) < 1e-6;
+    }
+
+    // One edge to `p`, with the running shoelace area and the chord
+    // length that stand in for the contour's area and perimeter.
+    void step(msdfgen::EdgeHolder edge, msdfgen::Point2 p) {
+        contour_->addEdge(std::move(edge));
+        area_ += cur_.x * p.y - p.x * cur_.y;
+        perimeter_ += std::hypot(p.x - cur_.x, p.y - cur_.y);
     }
 
     float a_ = 1.0f, b_ = 0.0f, c_ = 0.0f, d_ = 1.0f, e_ = 0.0f, f_ = 0.0f;
@@ -315,6 +351,9 @@ class Outline final : public microtex::Graphics2D {
     msdfgen::Shape shape_;
     msdfgen::Contour *contour_ = nullptr;
     msdfgen::Point2 start_{}, cur_{};
+    double area_ = 0.0; // twice the shoelace area over the edge ends
+    double perimeter_ = 0.0;
+    std::size_t oriented_ = 0; // contours already settled by orient()
 };
 
 // Every glyph the font knows arrives as a path. What is left for a
@@ -461,11 +500,10 @@ bool tex_msdf(const std::string &tex, float px, float range, TexBitmap &out) {
 
     // The outlines are y-down, as the bitmap is. Overlaps (a radical's
     // rule over its sign, an accent over its base) are unioned, not
-    // cut, and the contours are oriented before the field is made.
+    // cut; each fill's contours were oriented as it closed.
     msdfgen::Shape &shape = g.shape();
     shape.setYAxisOrientation(msdfgen::Y_DOWNWARD);
     shape.normalize();
-    shape.orientContours();
     msdfgen::edgeColoringSimple(shape, 3.0);
     msdfgen::Bitmap<float, 3> field(w, h, msdfgen::Y_DOWNWARD);
     msdfgen::generateMSDF(field, shape,

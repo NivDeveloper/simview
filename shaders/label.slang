@@ -27,9 +27,9 @@ struct LParams {
     float4 right;    // xyz the placard's right; w the normal's x
     float4 up;       // xyz the placard's up; w the normal's y
     float range;     // the field's width across an edge, atlas pixels
-    float atlas;     // the atlas's side, pixels
+    float atlas_w;   // the atlas's sides, pixels
+    float atlas_h;
     float normal_z;
-    float pad;
 };
 
 [[vk::binding(1, 0)]] StructuredBuffer<float> positions; // xyz per label
@@ -110,7 +110,7 @@ float4 fsmain(L2F v) : SV_Target {
     } else {
         // The field's range in screen pixels at this sample, so the
         // edge is one pixel soft whatever the magnification.
-        const float2 unit = float2(lp.range / lp.atlas, lp.range / lp.atlas);
+        const float2 unit = float2(lp.range / lp.atlas_w, lp.range / lp.atlas_h);
         const float2 screen_px = 1.0f / fwidth(v.uv);
         const float px_range = max(0.5f * dot(unit, screen_px), 1.0f);
         const float sd = median3(t.rgb) - 0.5f;
