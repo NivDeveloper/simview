@@ -9,7 +9,7 @@
 // update is trig the slot dialect emits. It lives resident on the
 // device; a frame never copies it to the host.
 //
-// Space pauses, Up/Down move temperature, R reseeds, Esc quits.
+// Space pauses, Up/Down move temperature, R reseeds.
 #include <simview/gpud.h>
 #include <simview/simview.h>
 
@@ -171,11 +171,7 @@ int main() {
         .Bind({.id = "restart",
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
-              [&] { theta = random_angles(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+              [&] { theta = random_angles(); });
 
     app.Run();
     // Teardown is the lifetime rule: the parked tensors (the field's

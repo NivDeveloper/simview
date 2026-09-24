@@ -3,7 +3,7 @@
 // window through sv::Sync: the same lattice, the same keys and the
 // same transport panel as examples/ising, with std::vector where that
 // one has a device-resident tensor. Space toggles, Up/Down move
-// temperature, R restarts, Esc quits — the keys call the Executor, as
+// temperature, R restarts — the keys call the Executor, as
 // the panel does, so nothing is reconciled.
 #include <simview/simview.h>
 
@@ -95,11 +95,7 @@ int main() {
         .Bind({.id = "restart",
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
-              [&] { sim.Restart(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+              [&] { sim.Restart(); });
 
     app.Run();
 }

@@ -43,9 +43,10 @@ int main() {
         field.Update(v);
     });
 
-    app.Bind(
-        {.id = "quit", .label = "quit", .controls = {sv::Ctl(sv::Key::Escape)}},
-        [&] { app.RequestQuit(); });
+    app.Bind({.id = "pause",
+              .label = "pause",
+              .controls = {sv::Ctl(sv::Key::Space), sv::Ctl(sv::Pad::Start)}},
+             [&] { running = !running; });
 
     app.Run();
 }

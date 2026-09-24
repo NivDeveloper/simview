@@ -10,9 +10,10 @@ make          # configures and builds; needs g++-16 for -freflection
 ./build/bgk
 ```
 
-Space toggles, Up/Down move the relaxation time, R restarts, Esc
-quits; on a pad Start, D-pad left and right, D-pad down. Tab flies,
-Ctrl+Tab aims a crosshair, F1 rebinds any of it.
+Space toggles, Up/Down move the relaxation time, R restarts; on a pad
+Start, D-pad left and right, D-pad down. The keys are listed top-right,
+what the mouse does now at the bottom; Tab flies and Tab again lands,
+H goes home, F1 rebinds any of it.
 Hover a particle and it brightens; click it to tag it: the camera follows it
 and its momentum joins the thermalization plot. Double-click re-centres on a
 point.

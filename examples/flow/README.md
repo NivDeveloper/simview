@@ -9,7 +9,7 @@ make          # configures and builds; needs g++-16 for -freflection
 ./build/flow
 ```
 
-Space toggles, R restarts, Esc quits; on a pad Start and D-pad down.
+Space toggles, R restarts; on a pad Start and D-pad down.
 Drag to orbit,
 wheel to zoom; Tab flies, Ctrl+Tab aims a crosshair, F1 rebinds any of
 it, and the bar on the picture lists what your device does.

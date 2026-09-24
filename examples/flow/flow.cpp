@@ -21,7 +21,7 @@
 // alternative, colouring by speed, is smooth here too and switches
 // live.
 //
-// Space toggles, R restarts, Esc quits.
+// Space toggles, R restarts; the keys are listed top-right.
 #include <simview/gpud.h>
 #include <simview/simview.h>
 
@@ -218,11 +218,7 @@ int main() {
         .Bind({.id = "restart",
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
-              [&] { sim.Restart(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+              [&] { sim.Restart(); });
 
     app.Run();
 }

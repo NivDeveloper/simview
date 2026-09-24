@@ -138,5 +138,27 @@ int main() {
     CHECK(says(app, "L3 faster"));
     CHECK(says(app, "D-pad left D-pad right speed"));
 
+    // ── an app with no world still lists its own keys, top-right, and
+    // nothing of a camera it does not have ───────────────────────────
+    {
+        App flat({.size = {800, 600}, .headless = true});
+        REQUIRE(bool(flat));
+        bool on = true;
+        flat.Panel("knobs").Checkbox("on", on);
+        flat.Bind(
+            {.id = "pause", .label = "pause", .controls = {Ctl(Key::Space)}},
+            [&] { on = !on; });
+        for (int f = 0; f < 3; ++f)
+            flat.Step();
+        Bmp img;
+        REQUIRE(harness::shot(flat, "bar_flat", img));
+        const std::size_t corner = lit_count(img, 640, 0, 800, 80, 60);
+        const std::size_t floor = lit_count(img, 150, 540, 650, 600, 60);
+        std::printf("  a flat app: %zu lit top-right, %zu at the bottom\n",
+                    corner, floor);
+        CHECK_GT(corner, std::size_t(60));
+        CHECK_EQ(floor, std::size_t(0)); // no camera, no strip
+    }
+
     return check::summary("bar");
 }

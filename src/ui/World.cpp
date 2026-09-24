@@ -224,7 +224,10 @@ Legend world_legend_parts(impl::App *a) {
         if (r.context == base && !r.label.empty() && r.id != "settings" &&
             r.id.rfind("mode.", 0) != 0 && row(r.id.c_str()) == &r)
             chip(r, r.label.c_str(), false);
-    if (const impl::ActionRow *r = row("mode.camera"))
+    bool camera = bool(a->world);
+    for (const impl::View &v : a->views)
+        camera = camera || bool(v.world);
+    if (const impl::ActionRow *r = row("mode.camera"); r && camera)
         chip(*r, r->label.c_str(), false);
     if (const impl::ActionRow *r = row("settings"))
         chip(*r, "all controls", false);
@@ -365,15 +368,18 @@ std::vector<Chip> column(const std::vector<Chip> &chips) {
 } // namespace
 
 // The legend where each part is looked for: tools top-left, what the
-// hand does bottom centre, the app's actions top-right (docs/input.md).
+// hand does bottom centre, the app's actions top-right; with no world,
+// no strip, but the app's own keys still (docs/input.md).
 void ui_world_overlay(impl::App *a) {
-    if (!a || !a->world)
+    if (!a)
         return;
-    impl::WorldState &w = *a->world;
-    world_reticle(a, w);
-    tool_tag(a, w);
-    if (!w.controls)
-        return;
+    impl::WorldState *wp = a->world.get();
+    if (wp) {
+        world_reticle(a, *wp);
+        tool_tag(a, *wp);
+        if (!wp->controls)
+            return;
+    }
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     const ImGuiStyle &style = ImGui::GetStyle();
     const float pad = style.WindowPadding.x;
@@ -382,14 +388,19 @@ void ui_world_overlay(impl::App *a) {
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_AlwaysAutoResize;
-    const Legend legend = world_legend_parts(a);
-    const bool aimed = a->aimed == &w;
+    Legend legend = world_legend_parts(a);
+    if (!wp)
+        legend.hints.clear();
+    if (!wp && legend.tools.empty() && legend.actions.size() <= 1)
+        return; // nothing of the app's own to list
+    const bool aimed = wp && a->aimed == wp;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushID(&w);
+    ImGui::PushID(a);
 
     // The view menu: under the crosshair there is no pointer to press it.
     float tools_x = vp->WorkPos.x + pad;
-    if (!aimed) {
+    if (wp && !aimed) {
+        impl::WorldState &w = *wp;
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowBgAlpha(0.0f);
         if (ImGui::Begin("##world_controls", nullptr, flags)) {
