@@ -51,7 +51,9 @@ void engine_defaults(ActionTable &t) {
     add(t, "orbit", "camera.depth", "zoom", ActionKind::Axis,
         {Ctl(Mouse::Wheel), Axis(Pad::LB, Pad::RB)});
     add(t, "orbit", "camera.frame", "frame", ActionKind::Button,
-        {Ctl(Mouse::DoubleClick)});
+        {Ctl(Mouse::DoubleClick), Ctl(Key::F)});
+    // No pad default: the D-pad's free buttons are the apps'.
+    add(t, "orbit", "camera.home", "home", ActionKind::Button, {Ctl(Key::H)});
 
     add(t, "fly", "mode.camera", "orbit", ActionKind::Button,
         {Ctl(Key::Tab), Ctl(Pad::Up)});
@@ -64,7 +66,8 @@ void engine_defaults(ActionTable &t) {
     add(t, "fly", "camera.speed", "speed", ActionKind::Axis,
         {Ctl(Mouse::Wheel), Axis(Pad::Left, Pad::Right)});
     add(t, "fly", "camera.frame", "frame", ActionKind::Button,
-        {Ctl(Mouse::DoubleClick)});
+        {Ctl(Mouse::DoubleClick), Ctl(Key::F)});
+    add(t, "fly", "camera.home", "home", ActionKind::Button, {Ctl(Key::H)});
 
     add(t, "cursor", "mode.pointer", "crosshair", ActionKind::Button,
         {With(Key::LeftCtrl, Ctl(Key::Tab)), Ctl(Pad::R3)});
@@ -119,7 +122,9 @@ void set_active(impl::App *a) {
     activate(t, in.style == PointerStyle::Cursor ? "cursor" : "crosshair");
     ModeState *m = active_mode(in);
     if (m) {
-        activate(t, "mode");
+        // At home there is nowhere to leave to.
+        if (in.active_mode != in.home_mode)
+            activate(t, "mode");
         t.contexts[std::size_t(m->context)].active = true;
         if (m->stroke.fn || m->carry.fn)
             activate(t, "stroke");
@@ -222,12 +227,15 @@ void dispatch_modes(impl::App *a) {
                                        : PointerStyle::Cursor);
     if (val(a, "mode.exit").pressed)
         impl::app_enter_mode(a, nullptr);
+    // A mode's key selects it, as a tool's key does: pressing it again
+    // keeps the tool. With no home to go back to, it toggles instead,
+    // or there would be no key out but Esc.
     for (std::size_t i = 0; i < in.modes.size(); ++i) {
         const std::string id = "mode." + in.modes[i]->name;
-        if (val(a, id.c_str()).pressed)
-            impl::app_enter_mode(a, int(i) == in.active_mode
-                                        ? nullptr
-                                        : in.modes[i]->name.c_str());
+        if (!val(a, id.c_str()).pressed)
+            continue;
+        const bool leave = int(i) == in.active_mode && in.home_mode < 0;
+        impl::app_enter_mode(a, leave ? nullptr : in.modes[i]->name.c_str());
     }
 }
 
@@ -450,10 +458,18 @@ void app_rebind(App *a, const char *key, const Binding *bs,
 void app_camera_mode(App *a, CameraMode m) {
     if (!a)
         return;
-    a->input.camera = m;
-    // A flight is aimed: the crosshair comes with it.
-    if (m == CameraMode::Fly && a->input.style == PointerStyle::Cursor)
+    Input &in = a->input;
+    in.camera = m;
+    // A flight is aimed: the crosshair comes with it, and goes with it
+    // when the flight ends, so Tab and Tab again is a round trip.
+    if (m == CameraMode::Fly && in.style == PointerStyle::Cursor) {
         ui_pointer_style(a, PointerStyle::Crosshair);
+        in.aim_from_fly = true;
+    } else if (m == CameraMode::Orbit && in.aim_from_fly) {
+        in.aim_from_fly = false;
+        if (in.style == PointerStyle::Crosshair)
+            ui_pointer_style(a, PointerStyle::Cursor);
+    }
 }
 
 CameraMode app_camera_mode(App *a) {
@@ -463,9 +479,11 @@ CameraMode app_camera_mode(App *a) {
 void app_pointer_style(App *a, PointerStyle s) {
     if (!a)
         return;
-    // A cursor cannot fly: back to the orbit with it.
+    // A cursor cannot fly: back to the orbit with it. An aim asked for
+    // on its own is the user's, and outlives a flight.
     if (s == PointerStyle::Cursor && a->input.camera == CameraMode::Fly)
         a->input.camera = CameraMode::Orbit;
+    a->input.aim_from_fly = false;
     ui_pointer_style(a, s);
 }
 
@@ -478,7 +496,8 @@ bool app_enter_mode(App *a, const char *name) {
         return false;
     Input &in = a->input;
     if (!name || !*name) {
-        in.active_mode = -1;
+        // Leaving a mode lands at home, when the app has one.
+        in.active_mode = in.home_mode;
         a->grabbed = nullptr;
         return true;
     }
@@ -520,6 +539,17 @@ Mode mode_create(App *a, const ModeDesc &d) {
                          m->enter.data(), std::int32_t(m->enter.size())};
     in.table.add(in.table.find_context("base"), row);
     in.modes.push_back(std::move(m));
+    if (d.home) {
+        if (in.home_mode >= 0)
+            set_error(std::string("\"") + d.name +
+                      "\" is a second home "
+                      "mode; the first stays home");
+        else {
+            in.home_mode = int(in.modes.size()) - 1;
+            if (in.active_mode < 0)
+                in.active_mode = in.home_mode;
+        }
+    }
     file_pending(a);
     return Mode{in.modes.back().get()};
 }

@@ -41,6 +41,14 @@ void world_camera_act(impl::App *a, impl::WorldState &w, float dt) {
     const float tx = turn.x + turn.rx * kPadTurn * dt;
     const float ty = turn.y + turn.ry * kPadTurn * dt;
 
+    // Home is the way back from anywhere, a flight included.
+    if (val(a, "camera.home").pressed) {
+        w.followed = nullptr;
+        impl::app_camera_mode(a, CameraMode::Orbit);
+        impl::world_camera(impl::World{&w}, w.home);
+        return;
+    }
+
     if (a->input.camera == CameraMode::Orbit) {
         if (tx != 0.0f || ty != 0.0f)
             w.camera.orbit(tx, ty);
@@ -214,7 +222,10 @@ std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
     const bool orbit = in.camera == CameraMode::Orbit;
     const char *ids[] = {"pointer.drag", "pointer.depth", "camera.turn",
                          "camera.slide", "camera.depth",  "camera.fast",
-                         "camera.speed", "mode.exit"};
+                         "camera.speed", "camera.home",   "mode.exit"};
+    const char *home = in.home_mode >= 0
+                           ? in.modes[std::size_t(in.home_mode)]->name.c_str()
+                           : nullptr;
     for (const char *id : ids) {
         const impl::ActionRow *r = row(id);
         if (!r || !r->enabled)
@@ -226,6 +237,8 @@ std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
             label = "orbit";
         else if (r->id == "camera.slide" && orbit)
             label = "pan";
+        else if (r->id == "mode.exit" && home)
+            label = home; // leaving a tool is going back to it
         chip(*r, label, false);
     }
     return chips;
@@ -242,10 +255,44 @@ void world_reticle(impl::App *a, impl::WorldState &w) {
     dl->AddCircleFilled(c, 2.5f, ImGui::GetColorU32(ImGuiCol_Text, 0.9f));
 }
 
+// The armed tool, named where the hand is: beside the cursor over the
+// picture, under the reticle when aimed. Home needs no tag.
+void tool_tag(impl::App *a, impl::WorldState &w) {
+    const impl::Input &in = a->input;
+    if (in.active_mode < 0 || in.active_mode == in.home_mode)
+        return;
+    ImVec2 at;
+    if (a->aimed == &w) {
+        at = ImVec2(w.rect[0] + w.rect[2] * 0.5f + 10.0f,
+                    w.rect[1] + w.rect[3] * 0.5f + 10.0f);
+    } else {
+        // Over this picture and not a panel: the overlay draws before
+        // the frame decides what is pointed at, so it asks the rect.
+        const ImGuiIO &io = ImGui::GetIO();
+        const ImVec2 m = io.MousePos;
+        const bool inside = m.x >= w.rect[0] && m.y >= w.rect[1] &&
+                            m.x < w.rect[0] + w.rect[2] &&
+                            m.y < w.rect[1] + w.rect[3];
+        if (a->aimed || !inside || (io.WantCaptureMouse && a->pointed != &w))
+            return;
+        at = ImVec2(m.x + 16.0f, m.y + 18.0f);
+    }
+    const char *name = in.modes[std::size_t(in.active_mode)]->name.c_str();
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    const ImVec2 size = ImGui::CalcTextSize(name);
+    const float pad = 4.0f;
+    dl->AddRectFilled(ImVec2(at.x - pad, at.y - 2.0f),
+                      ImVec2(at.x + size.x + pad, at.y + size.y + 2.0f),
+                      ImGui::GetColorU32(ImGuiCol_WindowBg, 0.85f),
+                      ImGui::GetStyle().FrameRounding);
+    dl->AddText(at, ImGui::GetColorU32(ImGuiCol_CheckMark), name);
+}
+
 // Drawn at `at`, which is the top-left of the picture. The caller owns
 // the window; this only knows where the corner is.
 void world_controls(impl::App *a, impl::WorldState &w, ImVec2 at) {
     world_reticle(a, w);
+    tool_tag(a, w);
     if (!w.controls)
         return;
     const ImVec2 keep = ImGui::GetCursorScreenPos();
@@ -280,6 +327,7 @@ void ui_world_overlay(impl::App *a) {
         return;
     impl::WorldState &w = *a->world;
     world_reticle(a, w);
+    tool_tag(a, w);
     if (!w.controls)
         return;
     const ImGuiViewport *vp = ImGui::GetMainViewport();

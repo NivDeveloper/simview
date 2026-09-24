@@ -54,7 +54,9 @@ int main() {
     // The window is a bare world — no grid, no axes — with one label
     // at the origin, so every lit pixel outside the panels is the
     // label's, and it must sit ABOVE the centre the camera looks at.
-    sv::World world = app.World({.grid = false, .axes = false});
+    // No controls: the bar's words would answer for the labels' pixels.
+    sv::World world =
+        app.World({.grid = false, .axes = false, .controls = false});
     REQUIRE(bool(world));
     sv::Labels tag =
         world.Label(0.0f, 0.0f, 0.0f, "$\\sqrt{2}\\,\\pi$", {.size = 24.0f});

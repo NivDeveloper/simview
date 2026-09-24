@@ -79,6 +79,9 @@ struct Input {
     CameraMode camera = CameraMode::Orbit;
     PointerStyle style = PointerStyle::Cursor;
     int active_mode = -1;
+    int home_mode = -1; // where leaving a mode lands; -1: no mode at all
+    // The crosshair came with a flight, so it leaves with it.
+    bool aim_from_fly = false;
 
     // The gesture engine's memory between frames.
     float click_timer = 1.0f; // since the last primary press
