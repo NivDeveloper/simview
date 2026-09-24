@@ -50,7 +50,16 @@ pressing it again keeps the tool. Esc (B) goes home, and at home the
 keeps the old rule, where the key toggles, since otherwise Esc would
 be the only way out. The armed tool, home excepted, is named beside
 the pointer, or under the reticle when aimed; the cloth's tools are
-view, cut and drag on 1, 2, 3.
+view, cut, drag and move on 1, 2, 3, 4.
+
+**A tool can hold the camera still.** `Mode::Mute({"camera.turn", …})`
+adds an empty row of each id to the mode's context; the highest active
+context's row is the one in play, so while the mode is on the engine
+reads nothing there, on either hand. The cloth's move tool mutes the
+camera and the pad cursor and puts its own rows on the sticks, moving
+the cube by `World::Frame()` — the camera's eye and axes — so "left"
+is left on the screen. A tool's own labelled rows lead the strip at the
+bottom; muted ones are not there to list.
 
 ## The resolve
 

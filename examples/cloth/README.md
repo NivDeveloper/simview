@@ -1,11 +1,13 @@
 # cloth — a hanging sheet you can cut
 
 A square of cloth hangs by its top edge, or by its two corners, with a
-ball in front of it. In the cut mode, drag across the cloth and every
-spring the stroke crosses is gone. In the drag mode, drag the ball and
-it goes where the pointer takes it, through the cloth if you like. A
-spring stretched past its limit tears on its own, so a slit runs on
-under the cloth's weight.
+rounded cube in front of it. In the cut mode, drag across the cloth
+and every spring the stroke crosses is gone. In the drag mode, grab
+the cube and it rides the pointer's ray, turning as the ray turns,
+through the cloth if you like. In the move mode the camera holds still
+and the sticks (or the keys) move and turn the cube. A spring
+stretched past its limit tears on its own, so a slit runs on under the
+cloth's weight.
 
 ```sh
 make          # configures and builds; needs g++-16 for -freflection
@@ -14,22 +16,29 @@ make          # configures and builds; needs g++-16 for -freflection
 
 | | keyboard and mouse | gamepad |
 | --- | --- | --- |
-| pick a tool: view, cut, drag | 1 2 3 | B, X, Y |
+| pick a tool: view, cut, drag, move | 1 2 3 4 | B, X, Y, D-pad ◂ |
 | use the tool | left-drag | RT + right stick |
-| orbit, under any tool | right-drag | LT + right stick |
+| orbit, under view, cut, drag | right-drag, even mid-drag | LT + right stick |
+| move: across the view | W A S D | left stick |
+| move: nearer, further | Q, E | LT, RT |
+| move: turn, roll | arrows; Z, X | right stick; LB, RB |
+| move: square it up | T | A |
 | pan | Shift + drag, middle-drag | left stick |
 | zoom | wheel | LB RB |
 | orbit about what is under the pointer | F, double-click | double RT |
 | go home | H | |
 | fly, and back | Tab, Tab | D-pad up |
 | pause, restart, mend | Space, R, M | Start, D-pad ▾, D-pad ▸ |
-| hide the ball | B | |
+| hide the cube | B | |
 | rebind anything | F1 | Back |
 
-The tool in hand is lit in the bar at the top of the picture and
-named beside the pointer; Esc (B) always goes back to view. While
-dragging the ball, the wheel (the bumpers) pulls it toward you and
-pushes it away. The sim runs at sixty ticks a second, real time.
+The tool in hand is lit in the palette at the top left and named
+beside the pointer, and the strip at the bottom lists what it does;
+Esc (B) always goes back to view. While dragging the cube, the wheel
+(the bumpers) slides it along the pointer's ray. The cloth collides
+with the rounded box as it is turned: in the cube's own frame, a
+particle nearer the shrunk inner box than the rounding radius is put
+back out along its offset. The sim runs at sixty ticks a second.
 
 ## How it is built
 

@@ -31,12 +31,21 @@ struct MParams {
     uint map;   // 0 uniform, 1 magnitude, 2 direction, 3 components
     float map_scale;
     uint highlight; // the instance drawn brighter: hovered or followed, else ~0
-    float pad1, pad2;
+    uint oriented;  // 1 when `turns` holds a quaternion per instance
+    float pad2;
 };
 
 [[vk::binding(1, 0)]] StructuredBuffer<float> positions; // xyz per instance
 [[vk::binding(2, 0)]] StructuredBuffer<float> values;    // xyz per instance
 [[vk::binding(3, 0)]] StructuredBuffer<float> mesh;      // xyz nx ny nz
+[[vk::binding(4, 0)]] StructuredBuffer<float> turns;     // w x y z per instance
+
+// A unit quaternion (w, x, y, z) turning v: a rotation is orthonormal,
+// so it turns a normal exactly as it turns a position.
+float3 turned(float4 q, float3 v) {
+    const float3 u = q.yzw;
+    return v + 2.0f * cross(u, cross(u, v) + q.x * v);
+}
 [[vk::push_constant]] ConstantBuffer<MParams> mp;
 
 float3 turbo(float t) {
@@ -83,10 +92,16 @@ M2F vsmain(uint vI : SV_VertexID, uint iI : SV_InstanceID) {
         return o;
     }
 
-    const float3 v = float3(mesh[vI * 6u + 0u], mesh[vI * 6u + 1u],
-                            mesh[vI * 6u + 2u]);
-    const float3 n = float3(mesh[vI * 6u + 3u], mesh[vI * 6u + 4u],
-                            mesh[vI * 6u + 5u]);
+    float3 v = float3(mesh[vI * 6u + 0u], mesh[vI * 6u + 1u],
+                      mesh[vI * 6u + 2u]);
+    float3 n = float3(mesh[vI * 6u + 3u], mesh[vI * 6u + 4u],
+                      mesh[vI * 6u + 5u]);
+    if (mp.oriented != 0u) {
+        const float4 q = float4(turns[iI * 4u + 0u], turns[iI * 4u + 1u],
+                                turns[iI * 4u + 2u], turns[iI * 4u + 3u]);
+        v = turned(q, v);
+        n = turned(q, n);
+    }
     const float3 centre =
         float3(positions[iI * 3u + 0u], positions[iI * 3u + 1u],
                positions[iI * 3u + 2u]);

@@ -330,8 +330,10 @@ const impl::WorldState::Mesh *world_mesh(impl::WorldState &w, int shape,
     // Sphere tiers are a triangle budget: 108 triangles for a crowd,
     // 972 for a handful. A cube has one tier because twelve triangles
     // is already the whole shape.
-    const impl::MeshData data =
-        shape == 2 ? impl::make_cube() : impl::make_sphere(tier == 0 ? 2u : 8u);
+    const impl::MeshData data = shape == 2 ? impl::make_cube()
+                                : shape == 3
+                                    ? impl::make_rounded_cube(0.35f)
+                                    : impl::make_sphere(tier == 0 ? 2u : 8u);
 
     impl::WorldState::Mesh m;
     m.shape = shape;
