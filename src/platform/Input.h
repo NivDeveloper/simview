@@ -63,6 +63,7 @@ struct Input {
     std::vector<Event> posted;
     std::bitset<512> held, pressed, released; // keys by scancode
     bool mouse_down[3] = {}, mouse_pressed[3] = {}, mouse_released[3] = {};
+    Control latest{}; // the button pressed last, of either hand
     float look_dx = 0.0f, look_dy = 0.0f; // relative motion, crosshair only
     float wheel = 0.0f;
     PadState pad;

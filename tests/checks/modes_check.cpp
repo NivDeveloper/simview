@@ -36,6 +36,47 @@ constexpr sv::CameraDesc kLevel{.focus = {0.0f, 0.0f, 0.0f},
                                 .azimuth_deg = 0.0f,
                                 .elevation_deg = 0.0f};
 
+// The point `dist` further along the ray from the camera's eye through
+// `p`: where a ball's centre sits behind the surface point grabbed.
+void skewer_behind(const sv::probe::CameraState &c, const float p[3],
+                   float dist, float out[3]) {
+    float eye[3], d[3], n = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        eye[i] = c.focus[i] - c.forward[i] * c.distance;
+        d[i] = p[i] - eye[i];
+        n += d[i] * d[i];
+    }
+    n = std::sqrt(n);
+    for (int i = 0; i < 3; ++i)
+        out[i] = p[i] + d[i] / n * dist;
+}
+
+// Where p and q land on the 800x600 picture through camera c, and how
+// far apart they are in the world.
+float screen_of(const sv::probe::CameraState &c, const float p[3], float *px,
+                float *py, const float q[3], float *qx, float *qy) {
+    const float r[3] = {c.forward[1] * c.up[2] - c.forward[2] * c.up[1],
+                        c.forward[2] * c.up[0] - c.forward[0] * c.up[2],
+                        c.forward[0] * c.up[1] - c.forward[1] * c.up[0]};
+    const float focal = kPxPerUnit * 5.0f;
+    const auto put = [&](const float a[3], float *x, float *y) {
+        float v[3] = {0.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 3; ++i) {
+            const float d = a[i] - (c.focus[i] - c.forward[i] * c.distance);
+            v[0] += d * r[i];
+            v[1] += d * c.up[i];
+            v[2] += d * c.forward[i];
+        }
+        *x = 400.0f + v[0] / v[2] * focal;
+        *y = 300.0f - v[1] / v[2] * focal;
+    };
+    put(p, px, py);
+    put(q, qx, qy);
+    return std::sqrt((p[0] - q[0]) * (p[0] - q[0]) +
+                     (p[1] - q[1]) * (p[1] - q[1]) +
+                     (p[2] - q[2]) * (p[2] - q[2]));
+}
+
 bool bar_says(sv::App &app, const char *what) {
     char line[512];
     sv::probe::world_legend(app.Raw(), nullptr, line, sizeof line);
@@ -198,55 +239,122 @@ int main() {
     CHECK_GT(along, 0.5f);
     input::release(app);
 
-    // ── a hold keeps the carried thing under the pointer while the
-    // camera orbits and pans around it, at the depth it was grabbed ──
-    w.Camera(kLevel);
-    carries.clear();
-    input::move(app, cx + 100.0f, cy);
-    input::press(app);
-    input::drag(app, cx + 100.0f, cy, cx + 140.0f, cy + 30.0f, input::Right);
-    input::drag(app, cx + 140.0f, cy + 30.0f, cx + 120.0f, cy - 20.0f,
-                input::Middle);
-    // The camera moving while the pointer holds still: the case a
-    // carry driven by the pointer's own step never followed.
-    const auto before_pan = cam(app);
-    input::stick(app, Pad::LS, 1.0f, 0.5f);
-    for (int f = 0; f < 10; ++f)
-        app.Step();
-    input::stick(app, Pad::LS, 0.0f, 0.0f);
-    app.Step();
-    CHECK_GT(input::moved(before_pan, cam(app)), 0.05f);
-    input::release(app);
-    REQUIRE(carries.size() >= 2);
-    // Grabbed on nothing: the focus's depth, 100 px right of it.
-    float thing[3] = {0.0f, 100.0f / kPxPerUnit, 0.0f};
-    for (const Stroke &s : carries)
-        REQUIRE(s.Carry(thing, thing));
+    // ── a hold is a skewer: the pointer's ray runs through the held
+    // thing, and the thing stays on it rigidly — its grabbed point the
+    // same distance along the ray, and a centre BEHIND that point (a
+    // ball's centre behind its surface) still on the ray behind it —
+    // however far the pointer goes and however the camera moves ──────
     {
-        const auto c = cam(app);
-        CHECK_GT(input::turned(
-                     probe::CameraState{
-                         {0, 0, 0}, 5.0f, {1, 0, 0}, {0, 0, 1}, false},
-                     c),
-                 1.0f);
-        const float r[3] = {c.forward[1] * c.up[2] - c.forward[2] * c.up[1],
-                            c.forward[2] * c.up[0] - c.forward[0] * c.up[2],
-                            c.forward[0] * c.up[1] - c.forward[1] * c.up[0]};
-        float xv = 0.0f, yv = 0.0f, zv = 0.0f;
-        for (int i = 0; i < 3; ++i) {
-            const float d = thing[i] - (c.focus[i] - c.forward[i] * c.distance);
-            xv += d * r[i];
-            yv += d * c.up[i];
-            zv += d * c.forward[i];
+        w.Camera(kLevel);
+        const auto at_grab = cam(app);
+        carries.clear();
+        input::move(app, cx + 100.0f, cy);
+        input::press(app);
+        const float gx = cx - 250.0f, gy = cy + 150.0f;
+        input::move(app, gx, gy);
+        // The camera moving while the pointer holds still: the case a
+        // carry driven by the pointer's own step never followed.
+        const auto before_pan = cam(app);
+        input::stick(app, Pad::LS, 1.0f, 0.5f);
+        for (int f = 0; f < 10; ++f)
+            app.Step();
+        input::stick(app, Pad::LS, 0.0f, 0.0f);
+        app.Step();
+        CHECK_GT(input::moved(before_pan, cam(app)), 0.05f);
+        input::release(app);
+        REQUIRE(carries.size() >= 2);
+        // Grabbed on nothing: the focus's depth, 100 px right of it.
+        float thing[3] = {0.0f, 100.0f / kPxPerUnit, 0.0f};
+        float centre[3];
+        skewer_behind(at_grab, thing, 0.3f, centre);
+        for (const Stroke &s : carries) {
+            REQUIRE(s.Carry(thing, thing));
+            REQUIRE(s.Carry(centre, centre));
         }
-        const float focal = kPxPerUnit * 5.0f;
-        const float sx = cx + xv / zv * focal, sy = cy - yv / zv * focal;
-        std::printf("  held through an orbit and a pan: at (%.1f %.1f), the "
-                    "pointer at (%.1f %.1f), depth %.3f\n",
-                    sx, sy, cx + 120.0f, cy - 20.0f, zv);
-        CHECK_LT(std::fabs(sx - (cx + 120.0f)), 2.0f);
-        CHECK_LT(std::fabs(sy - (cy - 20.0f)), 2.0f);
-        CHECK_LT(std::fabs(zv - 5.0f), 0.05f);
+        float tx, ty, kx, ky;
+        const float gap =
+            screen_of(cam(app), thing, &tx, &ty, centre, &kx, &ky);
+        std::printf("  skewered, the pointer 250 px across and the camera "
+                    "panned: the point at (%.1f %.1f), the centre at (%.1f "
+                    "%.1f), the pointer at (%.1f %.1f), %.3f apart\n",
+                    tx, ty, kx, ky, gx, gy, gap);
+        CHECK_LT(std::fabs(tx - gx), 1.0f);
+        CHECK_LT(std::fabs(ty - gy), 1.0f);
+        CHECK_LT(std::fabs(kx - gx), 1.0f);
+        CHECK_LT(std::fabs(ky - gy), 1.0f);
+        CHECK_LT(std::fabs(gap - 0.3f), 1e-3f);
+    }
+
+    // ── hold with the left button, orbit with the right: the button
+    // pressed last owns the motion, so the camera turns while the thing
+    // stays skewered where it was on the picture — and does not lurch
+    // to the pointer when the right button lets go ──────────────────
+    {
+        w.Camera(kLevel);
+        const auto at_grab = cam(app);
+        carries.clear();
+        input::move(app, cx + 100.0f, cy);
+        input::press(app);
+        input::press(app, input::Right);
+        input::move(app, cx + 300.0f, cy + 40.0f);
+        input::release(app, input::Right);
+        app.Step();
+        input::release(app);
+        CHECK_GT(input::turned(at_grab, cam(app)), 20.0f);
+        float thing[3] = {0.0f, 100.0f / kPxPerUnit, 0.0f};
+        float centre[3];
+        skewer_behind(at_grab, thing, 0.3f, centre);
+        for (const Stroke &s : carries) {
+            REQUIRE(s.Carry(thing, thing));
+            REQUIRE(s.Carry(centre, centre));
+        }
+        float tx, ty, kx, ky;
+        const float gap =
+            screen_of(cam(app), thing, &tx, &ty, centre, &kx, &ky);
+        std::printf("  held on the left, orbited %.0f degrees on the right: "
+                    "the point at (%.1f %.1f), the centre at (%.1f %.1f), "
+                    "where the orbit began (%.1f %.1f)\n",
+                    input::turned(at_grab, cam(app)), tx, ty, kx, ky,
+                    cx + 100.0f, cy);
+        CHECK_LT(std::fabs(tx - (cx + 100.0f)), 1.0f);
+        CHECK_LT(std::fabs(ty - cy), 1.0f);
+        CHECK_LT(std::fabs(kx - (cx + 100.0f)), 1.0f);
+        CHECK_LT(std::fabs(ky - cy), 1.0f);
+        CHECK_LT(std::fabs(gap - 0.3f), 1e-3f);
+    }
+
+    // ── and when the camera turns under the held thing — a flight,
+    // aimed, looking round with the mouse — it turns with the skewer ──
+    {
+        w.Camera(kLevel);
+        app.Modes().Camera(CameraMode::Fly);
+        const auto aimed_from = cam(app);
+        carries.clear();
+        input::press(app);
+        for (int f = 0; f < 6; ++f)
+            input::look(app, 60.0f, 15.0f);
+        input::release(app);
+        CHECK_GT(input::turned(aimed_from, cam(app)), 20.0f);
+        REQUIRE(carries.size() >= 2);
+        float thing[3] = {0.0f, 0.0f, 0.0f}; // the focus, at the centre
+        float centre[3];
+        skewer_behind(aimed_from, thing, 0.3f, centre);
+        for (const Stroke &s : carries) {
+            REQUIRE(s.Carry(thing, thing));
+            REQUIRE(s.Carry(centre, centre));
+        }
+        float tx, ty, kx, ky;
+        const float gap =
+            screen_of(cam(app), thing, &tx, &ty, centre, &kx, &ky);
+        std::printf("  skewered through a %.0f degree look: the point at "
+                    "(%.1f %.1f), the centre at (%.1f %.1f), %.3f apart\n",
+                    input::turned(aimed_from, cam(app)), tx, ty, kx, ky, gap);
+        CHECK_LT(std::fabs(tx - cx), 1.0f);
+        CHECK_LT(std::fabs(ty - cy), 1.0f);
+        CHECK_LT(std::fabs(kx - cx), 1.0f);
+        CHECK_LT(std::fabs(ky - cy), 1.0f);
+        CHECK_LT(std::fabs(gap - 0.3f), 1e-3f);
+        app.Modes().Pointer(PointerStyle::Cursor);
     }
     w.Camera(kLevel);
 

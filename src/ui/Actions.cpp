@@ -158,6 +158,12 @@ impl::Snapshot snapshot(impl::App *a, bool ui) {
     s.lt = in.pad.axes[4];
     s.rt = in.pad.axes[5];
     s.wheel = in.wheel;
+    s.latest = in.latest;
+    // A trigger crosses its half inside the pad's own axes: its press
+    // this frame is the latest there is.
+    for (Pad p : {Pad::LT, Pad::RT})
+        if (in.pad.pressed[int(p)])
+            s.latest = in.latest = ControlOf(p);
     if (!ui) {
         s.mouse_free = false;
         return s;
