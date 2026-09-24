@@ -6,6 +6,7 @@
 #include <simview/World.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -173,11 +174,11 @@ void world_menu(impl::App *a, impl::WorldState &w) {
         a->ui.settings_open = !a->ui.settings_open;
 }
 
-// One line of the keys — modes, the app's labelled actions, the engine's
-// toggles — and one of what the hand in use does under the camera, the
-// pointer and the mode; a row shows its first binding left alive.
-std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
-    (void)w;
+// The legend in the three places a reader looks for it: the tools, what
+// the hand does here and now, and the app's own actions; a row shows
+// its first binding left alive, for the hand in use.
+Legend world_legend_parts(impl::App *a) {
+    Legend out;
     std::vector<Chip> chips;
     const impl::Input &in = a->input;
     const impl::ActionTable &t = in.table;
@@ -197,11 +198,27 @@ std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
     };
     const auto row = [&](const char *id) { return impl::effective_row(t, id); };
 
+    // The tools: every mode, the one in hand lit. A mode with no binding
+    // on this hand is still a tool, so it is listed by name alone.
     for (std::size_t i = 0; i < in.modes.size(); ++i) {
         const std::string id = "mode." + in.modes[i]->name;
+        const bool lit = int(i) == in.active_mode;
+        const std::size_t before = chips.size();
         if (const impl::ActionRow *r = row(id.c_str()))
-            chip(*r, in.modes[i]->name.c_str(), int(i) == in.active_mode);
+            chip(*r, in.modes[i]->name.c_str(), lit);
+        if (chips.size() == before) {
+            Chip c;
+            c.label = in.modes[i]->name;
+            c.lit = lit;
+            chips.push_back(c);
+        }
+        out.tool_modes.push_back(int(i));
     }
+    out.tools = std::exchange(chips, {});
+
+    // The app's own actions, then the flight and the page with every
+    // control on it. The crosshair toggle is rarely wanted from the
+    // cursor; it is in the view menu, and listed as the way out below.
     const int base = t.find_context("base");
     for (const impl::ActionRow &r : t.rows)
         if (r.context == base && !r.label.empty() && r.id != "settings" &&
@@ -209,20 +226,21 @@ std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
             chip(r, r.label.c_str(), false);
     if (const impl::ActionRow *r = row("mode.camera"))
         chip(*r, r->label.c_str(), false);
-    if (const impl::ActionRow *r = row("mode.pointer"))
-        chip(*r, r->label.c_str(), false);
     if (const impl::ActionRow *r = row("settings"))
-        chip(*r, "settings", false);
-    chips.push_back(Chip{});
+        chip(*r, "all controls", false);
+    out.actions = std::exchange(chips, {});
 
     // What the hand does here: a mode's stroke first, then the camera,
     // then the way out. A pick and a double-click are not listed — they
     // are what a click is everywhere, and the page names them.
     const char *mode = impl::app_active_mode(a);
     const bool orbit = in.camera == CameraMode::Orbit;
-    const char *ids[] = {"pointer.drag", "pointer.depth", "camera.turn",
-                         "camera.slide", "camera.depth",  "camera.fast",
-                         "camera.speed", "camera.home",   "mode.exit"};
+    const bool aimed = in.style == PointerStyle::Crosshair;
+    const char *ids[] = {"pointer.drag", "pointer.depth",
+                         "camera.turn",  "camera.slide",
+                         "camera.depth", "camera.fast",
+                         "camera.speed", "camera.home",
+                         "mode.exit",    aimed ? "mode.pointer" : ""};
     const char *home = in.home_mode >= 0
                            ? in.modes[std::size_t(in.home_mode)]->name.c_str()
                            : nullptr;
@@ -241,7 +259,19 @@ std::vector<Chip> world_legend(impl::App *a, impl::WorldState &w) {
             label = home; // leaving a tool is going back to it
         chip(*r, label, false);
     }
-    return chips;
+    out.hints = std::move(chips);
+    return out;
+}
+
+// The same, as one text a check reads: tools and actions, then a row
+// of what the hand does.
+std::vector<Chip> world_legend(impl::App *a, impl::WorldState &) {
+    Legend l = world_legend_parts(a);
+    std::vector<Chip> all = l.tools;
+    all.insert(all.end(), l.actions.begin(), l.actions.end());
+    all.push_back(Chip{});
+    all.insert(all.end(), l.hints.begin(), l.hints.end());
+    return all;
 }
 
 // The crosshair itself: a dot at the centre of the aimed picture,
@@ -319,9 +349,23 @@ void world_controls(impl::App *a, impl::WorldState &w, ImVec2 at) {
     ImGui::Dummy(ImVec2(0.0f, 0.0f));
 }
 
-// Two windows: the button's, which takes the pointer, and the bar's,
-// which lets it through — full width, so a bar whose words change
-// never clips for the frame an auto-sized window takes to catch up.
+namespace {
+
+// One chip a line, for a column.
+std::vector<Chip> column(const std::vector<Chip> &chips) {
+    std::vector<Chip> out;
+    for (const Chip &c : chips) {
+        if (!out.empty())
+            out.push_back(Chip{});
+        out.push_back(c);
+    }
+    return out;
+}
+
+} // namespace
+
+// The legend where each part is looked for: tools top-left, what the
+// hand does bottom centre, the app's actions top-right (docs/input.md).
 void ui_world_overlay(impl::App *a) {
     if (!a || !a->world)
         return;
@@ -331,20 +375,24 @@ void ui_world_overlay(impl::App *a) {
     if (!w.controls)
         return;
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    const float pad = ImGui::GetStyle().WindowPadding.x;
+    const ImGuiStyle &style = ImGui::GetStyle();
+    const float pad = style.WindowPadding.x;
     const int flags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus;
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_AlwaysAutoResize;
+    const Legend legend = world_legend_parts(a);
+    const bool aimed = a->aimed == &w;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushID(&w);
 
-    float bar_x = vp->WorkPos.x + pad;
-    if (a->aimed != &w) {
+    // The view menu: under the crosshair there is no pointer to press it.
+    float tools_x = vp->WorkPos.x + pad;
+    if (!aimed) {
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowBgAlpha(0.0f);
-        if (ImGui::Begin("##world_controls", nullptr,
-                         flags | ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ImGui::Begin("##world_controls", nullptr, flags)) {
             if (impl::icon_button(Icon::Cube, "view",
                                   "camera and what is drawn"))
                 ImGui::OpenPopup("##world_menu");
@@ -352,20 +400,155 @@ void ui_world_overlay(impl::App *a) {
                 world_menu(a, w);
                 ImGui::EndPopup();
             }
-            bar_x = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x;
+            tools_x = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x;
         }
         ImGui::End();
     }
 
-    ImGui::SetNextWindowPos(ImVec2(bar_x, vp->WorkPos.y));
-    ImGui::SetNextWindowSize(
-        ImVec2(vp->WorkPos.x + vp->WorkSize.x - bar_x, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.0f);
-    if (ImGui::Begin("##world_bar", nullptr,
-                     flags | ImGuiWindowFlags_NoInputs |
-                         ImGuiWindowFlags_AlwaysAutoResize))
-        impl::draw_chips(world_legend(a, w));
-    ImGui::End();
+    // The tool palette, drawn where the pointer passes through so it
+    // never clips while it sizes itself; then, over the very rects it
+    // drew this frame, one invisible button a tool: pressed as its key.
+    std::vector<ImVec4> hits;
+    if (!legend.tools.empty()) {
+        ImGui::SetNextWindowPos(vp->WorkPos);
+        ImGui::SetNextWindowSize(vp->WorkSize);
+        ImGui::SetNextWindowBgAlpha(0.0f);
+        if (ImGui::Begin("##world_tools", nullptr,
+                         (flags & ~ImGuiWindowFlags_AlwaysAutoResize) |
+                             ImGuiWindowFlags_NoInputs)) {
+            ImGui::SetCursorScreenPos(
+                ImVec2(tools_x, ImGui::GetCursorScreenPos().y));
+            for (std::size_t i = 0; i < legend.tools.size(); ++i) {
+                if (i)
+                    ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
+                ImGui::BeginGroup();
+                impl::draw_chips({legend.tools[i]});
+                ImGui::EndGroup();
+                const ImVec2 lo = ImGui::GetItemRectMin();
+                const ImVec2 hi = ImGui::GetItemRectMax();
+                hits.push_back(ImVec4(lo.x, lo.y, hi.x, hi.y));
+            }
+        }
+        ImGui::End();
+    }
+    if (!aimed && !hits.empty()) {
+        const ImVec2 lo(hits.front().x, hits.front().y);
+        const ImVec2 hi(hits.back().z, hits.back().w);
+        ImGui::SetNextWindowPos(lo);
+        ImGui::SetNextWindowSize(ImVec2(hi.x - lo.x, hi.y - lo.y));
+        ImGui::SetNextWindowBgAlpha(0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        if (ImGui::Begin("##world_tools_hit", nullptr,
+                         (flags & ~ImGuiWindowFlags_AlwaysAutoResize) |
+                             ImGuiWindowFlags_NoScrollbar)) {
+            for (std::size_t i = 0; i < hits.size(); ++i) {
+                const ImVec4 r = hits[i];
+                ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
+                ImGui::PushID(int(i));
+                if (ImGui::InvisibleButton("tool",
+                                           ImVec2(r.z - r.x, r.w - r.y))) {
+                    const int m = legend.tool_modes[i];
+                    impl::app_enter_mode(
+                        a, a->input.modes[std::size_t(m)]->name.c_str());
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::PopID();
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+    }
+
+    // What the hand does, where the eye is: centred at the bottom, on a
+    // plate, so it reads over any scene. A change lights the plate's
+    // edge and fades, so a new mode is noticed without being read.
+    std::string said;
+    for (const Chip &c : legend.hints)
+        said += chip_text(c) + "|";
+    impl::UiState &ui = a->ui;
+    if (said != ui.hints_said) {
+        ui.hints_flash = ui.hints_said.empty() ? 0.0f : 1.0f;
+        ui.hints_said = said;
+    }
+    const float flash = ui.hints_flash;
+    ui.hints_flash =
+        std::max(0.0f, ui.hints_flash - ImGui::GetIO().DeltaTime / 0.9f);
+    // Fixed, never auto-sized: words that just changed must not clip
+    // for the frame an auto-sized window takes to catch up.
+    if (!legend.hints.empty()) {
+        ImGui::SetNextWindowPos(vp->WorkPos);
+        ImGui::SetNextWindowSize(vp->WorkSize);
+        ImGui::SetNextWindowBgAlpha(0.0f);
+        if (ImGui::Begin("##world_hints", nullptr,
+                         (flags & ~ImGuiWindowFlags_AlwaysAutoResize) |
+                             ImGuiWindowFlags_NoInputs)) {
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            dl->ChannelsSplit(2);
+            dl->ChannelsSetCurrent(1);
+            // Drawn at the corner, measured, then its vertices slid to
+            // the bottom centre: exact on the frame the words change.
+            const int first = dl->VtxBuffer.Size;
+            ImGui::BeginGroup();
+            impl::draw_chips(legend.hints, true);
+            ImGui::EndGroup();
+            ImVec2 lo = ImGui::GetItemRectMin();
+            ImVec2 hi = ImGui::GetItemRectMax();
+            const ImVec2 to(
+                vp->WorkPos.x + (vp->WorkSize.x - (hi.x - lo.x)) * 0.5f,
+                vp->WorkPos.y + vp->WorkSize.y - pad * 1.8f - (hi.y - lo.y));
+            ImGui::ShadeVertsTransformPos(dl, first, dl->VtxBuffer.Size, lo,
+                                          1.0f, 0.0f, to);
+            hi = ImVec2(hi.x + to.x - lo.x, hi.y + to.y - lo.y);
+            lo = to;
+            dl->ChannelsSetCurrent(0);
+            // A plate a shade off the scene's own ground, so it reads as
+            // a surface; its rim goes to the accent when the words change.
+            const ImVec4 plate = style.Colors[ImGuiCol_PopupBg];
+            const ImVec4 rim = style.Colors[ImGuiCol_Border];
+            const ImVec4 edge = style.Colors[ImGuiCol_CheckMark];
+            const auto mix = [&](float t) {
+                return ImVec4(rim.x + (edge.x - rim.x) * t,
+                              rim.y + (edge.y - rim.y) * t,
+                              rim.z + (edge.z - rim.z) * t, 0.7f + 0.3f * t);
+            };
+            const ImVec2 m(pad * 1.2f, pad * 0.6f);
+            const ImVec2 p0(lo.x - m.x, lo.y - m.y), p1(hi.x + m.x, hi.y + m.y);
+            const float round = style.FrameRounding * 2.0f + 2.0f;
+            dl->AddRectFilled(
+                p0, p1,
+                ImGui::GetColorU32(ImVec4(plate.x, plate.y, plate.z, 0.9f)),
+                round);
+            dl->AddRect(p0, p1, ImGui::GetColorU32(mix(flash)), round, 0,
+                        1.0f + flash);
+            dl->ChannelsMerge();
+        }
+        ImGui::End();
+    }
+
+    // The app's own actions, one a line, top-right and quiet; fixed like
+    // the strip and slid to the right edge once measured.
+    if (!legend.actions.empty()) {
+        ImGui::SetNextWindowPos(vp->WorkPos);
+        ImGui::SetNextWindowSize(vp->WorkSize);
+        ImGui::SetNextWindowBgAlpha(0.0f);
+        if (ImGui::Begin("##world_actions", nullptr,
+                         (flags & ~ImGuiWindowFlags_AlwaysAutoResize) |
+                             ImGuiWindowFlags_NoInputs)) {
+            const float right = ImGui::GetCursorScreenPos().x +
+                                ImGui::GetContentRegionAvail().x;
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            const int first = dl->VtxBuffer.Size;
+            ImGui::BeginGroup();
+            impl::draw_chips(column(legend.actions));
+            ImGui::EndGroup();
+            const ImVec2 lo = ImGui::GetItemRectMin();
+            const float dx = std::max(0.0f, right - ImGui::GetItemRectMax().x);
+            ImGui::ShadeVertsTransformPos(dl, first, dl->VtxBuffer.Size, lo,
+                                          1.0f, 0.0f, ImVec2(lo.x + dx, lo.y));
+        }
+        ImGui::End();
+    }
 
     ImGui::PopID();
     ImGui::PopStyleVar();

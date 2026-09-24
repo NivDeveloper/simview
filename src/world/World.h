@@ -71,6 +71,9 @@ struct WorldState {
     // The crosshair's aim point last frame, for a sweep to start from.
     Vec3 aim{};
     bool aim_valid = false;
+    // A carry's hold: the grabbed point and its depth before the camera.
+    Vec3 hold{};
+    float hold_depth = 1.0f;
 
     // The item and element the focus tracks, when it tracks one.
     WorldItem *followed = nullptr;
@@ -134,8 +137,18 @@ void world_picked(impl::WorldState &, const Pick &);
 // view drawn, pushing by `depth` of a carried point's, to the mode's
 // listeners. Nothing has been drawn: nothing.
 void world_stroke(impl::WorldState &, float x0, float y0, float x1, float y1,
-                  float depth, const impl::StrokeCb *stroke,
+                  float depth, impl::Vec3 move, const impl::StrokeCb *stroke,
                   const impl::StrokeCb *carry);
+
+// A carry's hold: grab a point, then each frame the world step keeping
+// it under the pointer at its depth through THIS frame's camera; `push`
+// scales the depth (docs/input.md, "Gestures").
+void world_hold(impl::WorldState &, float x, float y, bool hit,
+                impl::Vec3 point);
+bool world_hold_move(impl::WorldState &, float x, float y, float push,
+                     impl::Vec3 *move);
+bool world_unproject(impl::WorldState &, const WorldView &, float x, float y,
+                     float depth, impl::Vec3 *out);
 
 // The readback pipeline, made on first use: `src` at binding 0, `dst`
 // at 1, a count in push constants. Null when the device refused.

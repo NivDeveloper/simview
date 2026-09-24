@@ -70,7 +70,10 @@ int main() {
     CHECK(says(app, "2 cut"));
     CHECK(says(app, "Space pause"));
     CHECK(says(app, "Tab fly"));
-    CHECK(says(app, "F1 settings"));
+    CHECK(says(app, "F1 all controls"));
+    // The crosshair toggle is the view menu's from the cursor; the bar
+    // lists it only as the way out of the crosshair.
+    CHECK(silent(app, "crosshair"));
     CHECK(says(app, "  drag orbit"));
     CHECK(says(app, "wheel zoom"));
     CHECK(silent(app, "pick"));

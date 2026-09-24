@@ -426,12 +426,64 @@ void world_picked(impl::WorldState &w, const Pick &p) {
             c.fn(p, c.user);
 }
 
+namespace {
+
+// How far in front of the camera a point is: minus its view-space z.
+float view_depth(const WorldView &v, impl::Vec3 p) {
+    return -impl::transform_point(v.world_to_view, p).z;
+}
+
+} // namespace
+
+// The point under window point (x, y) that lies `depth` in front of the
+// camera: two points of the pointer's ray, then where along it the view
+// depth is right — true of a perspective and an orthographic view alike.
+bool world_unproject(impl::WorldState &w, const WorldView &v, float x, float y,
+                     float depth, impl::Vec3 *out) {
+    if (w.rect[2] <= 0.0f || w.rect[3] <= 0.0f)
+        return false;
+    const float nx = 2.0f * (x - w.rect[0]) / w.rect[2] - 1.0f;
+    const float ny = 1.0f - 2.0f * (y - w.rect[1]) / w.rect[3];
+    const impl::Mat4 inv = impl::mat_inverse(v.world_to_clip);
+    const impl::Vec3 a = impl::transform_point(inv, {nx, ny, 1.0f});
+    const impl::Vec3 b = impl::transform_point(inv, {nx, ny, 0.5f});
+    const float za = view_depth(v, a), zb = view_depth(v, b);
+    if (std::fabs(zb - za) < 1e-9f)
+        return false;
+    *out = a + (b - a) * ((depth - za) / (zb - za));
+    return true;
+}
+
+void world_hold(impl::WorldState &w, float x, float y, bool hit,
+                impl::Vec3 point) {
+    const WorldView v = world_view_now(w);
+    w.hold = hit ? point : w.camera.focus();
+    w.hold_depth = std::max(view_depth(v, w.hold), 1e-4f);
+    // A miss holds at the focus's depth, under the pointer.
+    if (!hit)
+        world_unproject(w, v, x, y, w.hold_depth, &w.hold);
+}
+
+bool world_hold_move(impl::WorldState &w, float x, float y, float push,
+                     impl::Vec3 *move) {
+    w.hold_depth = std::max(w.hold_depth * (1.0f + push), 1e-4f);
+    impl::Vec3 now{};
+    if (!world_unproject(w, world_view_now(w), x, y, w.hold_depth, &now))
+        return false;
+    *move = now - w.hold;
+    w.hold = now;
+    return impl::dot(*move, *move) > 0.0f;
+}
+
 void world_stroke(impl::WorldState &w, float x0, float y0, float x1, float y1,
-                  float depth, const impl::StrokeCb *stroke,
+                  float depth, impl::Vec3 move, const impl::StrokeCb *stroke,
                   const impl::StrokeCb *carry) {
     if (!w.viewed || w.rect[2] <= 0.0f || w.rect[3] <= 0.0f)
         return;
     Stroke s{};
+    s.move[0] = move.x;
+    s.move[1] = move.y;
+    s.move[2] = move.z;
     s.from[0] = (x0 - w.rect[0]) / w.rect[2];
     s.from[1] = (y0 - w.rect[1]) / w.rect[3];
     s.to[0] = (x1 - w.rect[0]) / w.rect[2];
@@ -476,34 +528,12 @@ bool stroke_crosses(const Stroke &s, const float p[3], const float q[3]) {
            o1 != 0.0f && o2 != 0.0f && o3 != 0.0f && o4 != 0.0f;
 }
 
-// A world point carried along the stroke in the plane of the picture
-// through it: the same depth, shifted by what the pointer moved; then a
-// push slides it along its own line of sight, its place in the picture kept.
+// A carried point moves with the hold: the grabbed point kept under the
+// pointer at its depth, through this frame's camera (see world_hold).
 bool stroke_carry(const Stroke &s, const float at[3], float to[3]) {
-    Mat4 m;
-    for (int k = 0; k < 16; ++k)
-        m.m[k] = s.clip[k];
-    float w = 0.0f;
-    const Vec3 c = transform_point(m, {at[0], at[1], at[2]}, &w);
-    if (w <= 0.0f)
-        return false;
-    const Vec3 moved{c.x + 2.0f * (s.to[0] - s.from[0]),
-                     c.y - 2.0f * (s.to[1] - s.from[1]), c.z};
-    const Mat4 inv = mat_inverse(m);
-    float wi = 0.0f;
-    Vec3 p = transform_point(inv, moved, &wi);
-    if (wi == 0.0f)
-        return false;
-    if (s.depth != 0.0f) {
-        // The line of sight through the carried point: the near plane
-        // and one depth behind it, as a pick builds its ray.
-        const Vec3 near = transform_point(inv, {moved.x, moved.y, 1.0f});
-        const Vec3 mid = transform_point(inv, {moved.x, moved.y, 0.5f});
-        p = p + normalize(mid - near) * (s.depth * w);
-    }
-    to[0] = p.x;
-    to[1] = p.y;
-    to[2] = p.z;
+    to[0] = at[0] + s.move[0];
+    to[1] = at[1] + s.move[1];
+    to[2] = at[2] + s.move[2];
     return true;
 }
 

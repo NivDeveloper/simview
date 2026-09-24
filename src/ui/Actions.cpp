@@ -397,8 +397,10 @@ void actions_frame(impl::App *a, bool ui) {
     dispatch_modes(a);
     if (ui)
         if (impl::WorldState *w = ui_target(a)) {
-            world_gestures(a, *w, s.dt);
+            // The camera first: a carry holds its point under the
+            // pointer through the camera as this frame leaves it.
             world_camera_act(a, *w, s.dt);
+            world_gestures(a, *w, s.dt);
         }
     dispatch_callbacks(a);
 
