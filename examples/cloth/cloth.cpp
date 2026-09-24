@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -282,17 +283,15 @@ int main() {
     Grid W = pinned(knobs.pin);
     int pinned_as = knobs.pin;
 
-    sv::Sync<std::vector<float>> pos, alive_r, alive_u, ball_pos;
+    sv::Sync<std::vector<float>> pos, alive_r, alive_u;
 
-    auto publish = [&](const Params &p) {
+    auto publish = [&](const Params &) {
         auto flat = [](const auto &t) {
             return std::vector<float>(t.data(), t.data() + t.size());
         };
         pos.Publish(flat(state.x));
         alive_r.Publish(flat(state.s.right));
         alive_u.Publish(flat(state.s.up));
-        ball_pos.Publish(p.ball ? std::vector<float>(state.ball, state.ball + 3)
-                                : std::vector<float>{});
     };
 
     auto world = app.World({});
@@ -322,9 +321,20 @@ int main() {
         .radius = ball_r,
         .shape = sv::CloudShape::Sphere,
     };
-    auto ball = world.Cloud(ball_pos, sphere);
+    // The ball is drawn where the hand put it, this frame, from the
+    // knob: the sim's copy reaches it within a tick, spread over the
+    // substeps, and drawn from there it trailed the pointer and beat
+    // against the frame rate.
+    auto ball = world.Cloud(sphere);
     if (!wire_r || !wire_u || !ball)
         return 1;
+    const auto show_ball = [&] {
+        if (knobs.ball)
+            ball.Update(knobs.ball_at);
+        else
+            ball.Update(std::span<const float>{});
+    };
+    show_ball();
 
     wire_r.Mask(alive_r);
     wire_u.Mask(alive_u);
@@ -421,6 +431,7 @@ int main() {
             std::lock_guard l(shared.lock);
             shared.params = knobs;
         }
+        show_ball();
 
         if (mode != mode_shown)
             app.Modes().Enter(tools[mode]);
@@ -455,8 +466,12 @@ int main() {
     // crosses, tested against the frame's own copy of the positions and
     // queued for the next tick.
     drag.OnCarry([&](const sv::Stroke &st) {
-        if (st.On(ball) || st.item.p == nullptr)
-            st.Carry(knobs.ball_at, knobs.ball_at);
+        if (!st.On(ball) && st.item.p != nullptr)
+            return;
+        st.Carry(knobs.ball_at, knobs.ball_at);
+        show_ball();
+        std::lock_guard l(shared.lock);
+        std::copy(knobs.ball_at, knobs.ball_at + 3, shared.params.ball_at);
     });
 
     cut.OnStroke([&](const sv::Stroke &st) {

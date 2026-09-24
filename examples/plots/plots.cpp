@@ -217,8 +217,5 @@ int main() {
         }
     });
 
-    app.Bind(
-        {.id = "quit", .label = "quit", .controls = {sv::Ctl(sv::Key::Escape)}},
-        [&] { app.RequestQuit(); });
     app.Run();
 }
