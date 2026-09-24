@@ -169,6 +169,12 @@ each part is looked for, not strung along one bar:
   toggle is the view menu's; the strip lists it as the way OUT of the
   crosshair, since a captured mouse needs one.
 
+An app with no world has no camera to describe: it gets no strip and
+no flight, but its tools and its own keys are listed all the same.
+**Esc never quits.** It backs out of one thing at a time — a tool, the
+crosshair — and an app that bound it to quit made one press too many
+close the window; closing the window or Cmd+Q quits.
+
 The strip and the column cover the picture but let the pointer
 through, and each is drawn, measured, then slid into place by its
 vertices, so words that change never clip for the frame an auto-sized

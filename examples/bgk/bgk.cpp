@@ -535,11 +535,7 @@ int main() {
         .Bind({.id = "restart",
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
-              [&] { sim.Restart(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+              [&] { sim.Restart(); });
 
     app.Run();
 }

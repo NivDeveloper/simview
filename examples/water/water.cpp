@@ -23,7 +23,7 @@
 // so the solve converges to a field that oscillates cell to cell and
 // the water shivers.
 //
-// Space toggles, R restarts, Esc quits.
+// Space toggles, R restarts; the keys are listed top-right.
 #include <simview/gpud.h>
 #include <simview/simview.h>
 
@@ -662,11 +662,7 @@ int main() {
         .Bind({.id = "restart",
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
-              [&] { sim.Restart(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+              [&] { sim.Restart(); });
 
     // A click on the water or the floor is a jet there. The pick is a
     // world point; the tank is that point less the offset it is drawn at.
