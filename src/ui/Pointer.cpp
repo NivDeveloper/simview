@@ -262,6 +262,7 @@ void world_gestures(impl::App *a, impl::WorldState &w, float dt) {
         const bool hit = world_pick(w, px, py, &p);
         w.grab_item = hit ? p.cloud : impl::Cloud{};
         w.grab_index = hit ? p.index : -1;
+        world_hold(w, px, py, hit, {p.point[0], p.point[1], p.point[2]});
         in.drag_px = 0.0f;
     }
 
@@ -283,10 +284,15 @@ void world_gestures(impl::App *a, impl::WorldState &w, float dt) {
         const bool moved = x0 != px || y0 != py;
         in.drag_px += std::hypot(px - x0, py - y0);
         const float d = depth.x * kWheelDepth + depth.rx * kPushPerSecond * dt;
-        if (m && (m->stroke.fn || m->carry.fn) && (moved || d != 0.0f))
-            world_stroke(w, x0, y0, px, py, d,
-                         m->stroke.fn ? &m->stroke : nullptr,
-                         m->carry.fn ? &m->carry : nullptr);
+        // A carry follows the hold every frame the button is down, not
+        // only when the pointer moved: the camera may have.
+        impl::Vec3 move{};
+        const bool carried =
+            m && m->carry.fn && world_hold_move(w, px, py, d, &move);
+        if (m && (m->stroke.fn || m->carry.fn) && (moved || carried))
+            world_stroke(w, x0, y0, px, py, d, move,
+                         m->stroke.fn && moved ? &m->stroke : nullptr,
+                         carried ? &m->carry : nullptr);
     }
     (void)drag;
 

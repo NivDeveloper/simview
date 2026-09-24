@@ -26,8 +26,15 @@ struct Chip {
     }
 };
 
-// The ONE spelling of a binding: the bar and the settings page agree
-// by construction.
+// The legend in its three places: the palette (and each chip's mode),
+// the app's actions, and what the hand does right now.
+struct Legend {
+    std::vector<Chip> tools, actions, hints;
+    std::vector<int> tool_modes;
+};
+
+// The ONE spelling of a binding: the legend and the page agree by
+// construction.
 Chip chip_for(const Binding &, const char *label, bool lit);
 
 // The chip's caps and label as one line, for a check to read.
@@ -40,7 +47,8 @@ namespace impl {
 void keycap(const char *word, bool round, bool lit);
 
 // A run of chips, a line each time a blank one comes.
-void draw_chips(const std::vector<Chip> &);
+// `bright`: labels at full strength, for chips on a plate of their own.
+void draw_chips(const std::vector<Chip> &, bool bright = false);
 
 } // namespace impl
 } // namespace sv

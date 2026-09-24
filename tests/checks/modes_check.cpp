@@ -197,6 +197,59 @@ int main() {
     std::printf("  two notches pushed the focus %.3f along the sight\n", along);
     CHECK_GT(along, 0.5f);
     input::release(app);
+
+    // ── a hold keeps the carried thing under the pointer while the
+    // camera orbits and pans around it, at the depth it was grabbed ──
+    w.Camera(kLevel);
+    carries.clear();
+    input::move(app, cx + 100.0f, cy);
+    input::press(app);
+    input::drag(app, cx + 100.0f, cy, cx + 140.0f, cy + 30.0f, input::Right);
+    input::drag(app, cx + 140.0f, cy + 30.0f, cx + 120.0f, cy - 20.0f,
+                input::Middle);
+    // The camera moving while the pointer holds still: the case a
+    // carry driven by the pointer's own step never followed.
+    const auto before_pan = cam(app);
+    input::stick(app, Pad::LS, 1.0f, 0.5f);
+    for (int f = 0; f < 10; ++f)
+        app.Step();
+    input::stick(app, Pad::LS, 0.0f, 0.0f);
+    app.Step();
+    CHECK_GT(input::moved(before_pan, cam(app)), 0.05f);
+    input::release(app);
+    REQUIRE(carries.size() >= 2);
+    // Grabbed on nothing: the focus's depth, 100 px right of it.
+    float thing[3] = {0.0f, 100.0f / kPxPerUnit, 0.0f};
+    for (const Stroke &s : carries)
+        REQUIRE(s.Carry(thing, thing));
+    {
+        const auto c = cam(app);
+        CHECK_GT(input::turned(
+                     probe::CameraState{
+                         {0, 0, 0}, 5.0f, {1, 0, 0}, {0, 0, 1}, false},
+                     c),
+                 1.0f);
+        const float r[3] = {c.forward[1] * c.up[2] - c.forward[2] * c.up[1],
+                            c.forward[2] * c.up[0] - c.forward[0] * c.up[2],
+                            c.forward[0] * c.up[1] - c.forward[1] * c.up[0]};
+        float xv = 0.0f, yv = 0.0f, zv = 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            const float d = thing[i] - (c.focus[i] - c.forward[i] * c.distance);
+            xv += d * r[i];
+            yv += d * c.up[i];
+            zv += d * c.forward[i];
+        }
+        const float focal = kPxPerUnit * 5.0f;
+        const float sx = cx + xv / zv * focal, sy = cy - yv / zv * focal;
+        std::printf("  held through an orbit and a pan: at (%.1f %.1f), the "
+                    "pointer at (%.1f %.1f), depth %.3f\n",
+                    sx, sy, cx + 120.0f, cy - 20.0f, zv);
+        CHECK_LT(std::fabs(sx - (cx + 120.0f)), 2.0f);
+        CHECK_LT(std::fabs(sy - (cy - 20.0f)), 2.0f);
+        CHECK_LT(std::fabs(zv - 5.0f), 0.05f);
+    }
+    w.Camera(kLevel);
+
     // The wheel outside a carry is the camera's zoom again.
     const auto zoom_before = cam(app);
     input::wheel(app, cx, cy, 2.0f);
@@ -293,6 +346,14 @@ int main() {
         input::tap(tools, Key::N1);
         CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
         print_bar(tools);
+
+        // The palette is pressed as its keys are: a click on "2 cut" in
+        // the top-left arms it, one on "1 view" goes home, and neither
+        // reaches the world as a pick or a drag.
+        input::click(tools, 150.0f, 21.0f);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("cut"));
+        input::click(tools, 70.0f, 21.0f);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
     }
 
     return check::summary("modes");

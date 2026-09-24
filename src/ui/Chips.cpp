@@ -186,7 +186,7 @@ void keycap(const char *word, bool round, bool lit) {
     ImGui::Dummy({w, h});
 }
 
-void draw_chips(const std::vector<Chip> &chips) {
+void draw_chips(const std::vector<Chip> &chips, bool bright) {
     const float gap = ImGui::GetFontSize() * 0.4f;
     bool first = true;
     for (const Chip &c : chips) {
@@ -251,7 +251,7 @@ void draw_chips(const std::vector<Chip> &chips) {
         ImGui::SameLine(0.0f, gap);
         // Text sits on the cap's own centre line.
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
-        if (c.lit)
+        if (c.lit || bright)
             ImGui::TextUnformatted(c.label.c_str());
         else
             ImGui::TextDisabled("%s", c.label.c_str());

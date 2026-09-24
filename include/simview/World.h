@@ -69,6 +69,7 @@ struct Stroke {
     impl::Cloud item;
     std::int32_t index = -1;
     float depth = 0.0f;
+    float move[3] = {0.0f, 0.0f, 0.0f};
     bool Crosses(const float p[3], const float q[3]) const {
         return impl::stroke_crosses(*this, p, q);
     }
