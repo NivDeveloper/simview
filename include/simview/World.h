@@ -35,6 +35,13 @@ struct CameraDesc {
     sv::Projection projection = sv::Projection::Perspective;
 };
 
+struct CameraFrame {
+    float eye[3] = {0.0f, 0.0f, 0.0f};
+    float right[3] = {1.0f, 0.0f, 0.0f};
+    float up[3] = {0.0f, 0.0f, 1.0f};
+    float forward[3] = {0.0f, 1.0f, 0.0f};
+};
+
 struct LightDesc {
     float direction[3] = {0.0f, 0.0f, 1.0f};
     float color[3] = {1.0f, 1.0f, 1.0f};
@@ -92,6 +99,7 @@ World world_create(App *, const WorldDesc &);
 void world_camera(World, const CameraDesc &);
 bool world_light(World, const LightDesc &);
 void world_ambient(World, const float rgb[3]);
+bool world_frame(World, CameraFrame *);
 void world_track(World, SyncGate);
 void world_untracked_pull(World);
 void world_on_pick(World, void (*fn)(const Pick &, void *), void *user,
@@ -116,6 +124,12 @@ class World {
     World &Light(const LightDesc &d) {
         impl::world_light(w_, d);
         return *this;
+    }
+
+    CameraFrame Frame() const {
+        CameraFrame f;
+        impl::world_frame(w_, &f);
+        return f;
     }
 
     World &Ambient(float r, float g, float b) {

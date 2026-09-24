@@ -247,6 +247,14 @@ Legend world_legend_parts(impl::App *a) {
     const char *home = in.home_mode >= 0
                            ? in.modes[std::size_t(in.home_mode)]->name.c_str()
                            : nullptr;
+    // The tool's own controls first: they are what it is for.
+    if (in.active_mode >= 0) {
+        const int ctx = in.modes[std::size_t(in.active_mode)]->context;
+        for (const impl::ActionRow &r : t.rows)
+            if (r.context == ctx && !r.label.empty() && r.enabled &&
+                row(r.id.c_str()) == &r)
+                chip(r, r.label.c_str(), false);
+    }
     for (const char *id : ids) {
         const impl::ActionRow *r = row(id);
         if (!r || !r->enabled)
@@ -703,6 +711,22 @@ void world_ambient(World w, const float rgb[3]) {
     if (WorldState *ws = static_cast<WorldState *>(w.p))
         for (int k = 0; k < 3; ++k)
             ws->ambient[k] = rgb[k];
+}
+
+bool world_frame(World w, CameraFrame *out) {
+    WorldState *ws = static_cast<WorldState *>(w.p);
+    if (!ws || !out)
+        return false;
+    const Vec3 e = ws->camera.position(), f = ws->camera.forward(),
+               u = ws->camera.up(), r = normalize(cross(f, u));
+    const Vec3 all[4] = {e, r, u, f};
+    float *dst[4] = {out->eye, out->right, out->up, out->forward};
+    for (int k = 0; k < 4; ++k) {
+        dst[k][0] = all[k].x;
+        dst[k][1] = all[k].y;
+        dst[k][2] = all[k].z;
+    }
+    return true;
 }
 
 // A Publish stamps itself with the compute device's submitted ticket;

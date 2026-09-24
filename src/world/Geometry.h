@@ -31,5 +31,9 @@ MeshData make_cube();
 // gives 108, 16 gives 3468. The cube-to-sphere map is the analytic one.
 MeshData make_sphere(unsigned subdivisions);
 
+// The unit cube with its edges and corners rounded: `round` is the
+// radius as a fraction of the half-side, 0 square, 1 a sphere.
+MeshData make_rounded_cube(float round);
+
 } // namespace impl
 } // namespace sv

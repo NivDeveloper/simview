@@ -3,6 +3,7 @@
 #include "Event.h"
 
 #include <cstdint>
+#include <initializer_list>
 #include <vector>
 
 namespace sv {
@@ -208,6 +209,7 @@ void mode_on_stroke(Mode, void (*fn)(const Stroke &, void *), void *user,
                     void (*free)(void *));
 void mode_on_carry(Mode, void (*fn)(const Stroke &, void *), void *user,
                    void (*free)(void *));
+bool mode_mute(Mode, const char *id);
 
 }
 
@@ -255,6 +257,12 @@ class Mode {
         impl::mode_on_carry(
             m_, [](const Stroke &s, void *u) { (*static_cast<F *>(u))(s); },
             new F(std::move(fn)), [](void *u) { delete static_cast<F *>(u); });
+        return *this;
+    }
+
+    Mode &Mute(std::initializer_list<const char *> ids) {
+        for (const char *id : ids)
+            impl::mode_mute(m_, id);
         return *this;
     }
 

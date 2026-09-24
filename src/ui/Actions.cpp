@@ -599,6 +599,26 @@ void mode_on_stroke(Mode m, void (*fn)(const Stroke &, void *), void *user,
     ms->stroke = {fn, user, free};
 }
 
+// An empty row of the same id in the mode's context: the highest active
+// context's row is the one in play, so while the mode is on the engine
+// reads nothing there — a fixed camera is its camera actions muted.
+bool mode_mute(Mode m, const char *id) {
+    ModeState *ms = static_cast<ModeState *>(m.p);
+    if (!ms || !id || !*id)
+        return set_error("mute: a mode and an action id are needed"), false;
+    ActionTable &t = ms->app->input.table;
+    bool known = false;
+    for (const ActionRow &r : t.rows)
+        known = known || r.id == id;
+    if (!known)
+        return set_error(std::string("mute: no action is named \"") + id +
+                         "\""),
+               false;
+    ActionRow &r = t.add(ms->context, {id, "", ActionKind::Button, nullptr, 0});
+    r.claims = false;
+    return true;
+}
+
 void mode_on_carry(Mode m, void (*fn)(const Stroke &, void *), void *user,
                    void (*free)(void *)) {
     ModeState *ms = static_cast<ModeState *>(m.p);

@@ -18,6 +18,7 @@ enum class CloudShape : int {
     Billboard = 0,
     Sphere = 1,
     Cube = 2,
+    RoundedCube = 3,
 };
 
 enum class CloudMap : int {
@@ -52,6 +53,7 @@ Cloud cloud_create(World, const CloudDesc &);
 Cloud cloud_from_host(World, HostSource, const CloudDesc &);
 bool cloud_update(Cloud, const float *xyz, std::size_t count);
 bool cloud_update_values(Cloud, const float *xyz, std::size_t count);
+bool cloud_update_turns(Cloud, const float *wxyz, std::size_t count);
 bool cloud_values_from_host(Cloud, HostSource);
 World cloud_world(Cloud);
 void world_track(World, SyncGate);
@@ -73,6 +75,10 @@ class Cloud {
 
     bool UpdateColors(std::span<const float> xyz) {
         return impl::cloud_update_values(c_, xyz.data(), xyz.size() / 3);
+    }
+
+    bool UpdateTurns(std::span<const float> wxyz) {
+        return impl::cloud_update_turns(c_, wxyz.data(), wxyz.size() / 4);
     }
 
     template <class P> Cloud &Colors(const P &p) {

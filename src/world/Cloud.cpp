@@ -25,10 +25,12 @@ using impl::channel_upload;
 
 struct CloudState {
     Channel pos;
-    Channel val; // the colour source; idle until a map wants one
+    Channel val;  // the colour source; idle until a map wants one
+    Channel turn; // w x y z a point, a shape's orientation; idle until set
     nvrhi::BindingSetHandle bset;
     // Rebuilt when a buffer's IDENTITY changes, never on a schedule.
     nvrhi::IBuffer *bound_pos = nullptr, *bound_val = nullptr;
+    nvrhi::IBuffer *bound_turn = nullptr;
     float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     float radius = 0.05f;
     std::uint32_t mode = 0;
@@ -60,7 +62,8 @@ struct CloudParams {
     std::uint32_t map;
     float map_scale;
     std::uint32_t highlight;
-    float pad1, pad2;
+    std::uint32_t oriented; // mesh.slang's: 1 when `turns` holds one a point
+    float pad2;
 };
 
 constexpr std::uint32_t kNoHighlight = ~std::uint32_t(0);
@@ -170,6 +173,7 @@ void prepare(impl::WorldItem &it, nvrhi::ICommandList *cl) {
     const bool moved =
         channel_prepare(cs.pos, it.gpu, cl, it.stats, "cloud positions");
     channel_prepare(cs.val, it.gpu, cl, it.stats, "cloud values");
+    channel_prepare(cs.turn, it.gpu, cl, it.stats, "cloud orientations");
     if (moved)
         resummarize(cs);
     channel_resolve(cs.pos, it.gpu, "cloud positions (external)");
@@ -183,7 +187,7 @@ void prepare(impl::WorldItem &it, nvrhi::ICommandList *cl) {
     // making a mesh needs a command list only prepare has.
     if (cs.shape != 0 && it.owner) {
         cs.mesh = world_mesh(*it.owner, cs.shape, 0, cl);
-        if (cs.shape != 2)
+        if (cs.shape == 1) // only the sphere has a finer tier
             world_mesh(*it.owner, cs.shape, 1, cl);
     }
 }
@@ -193,7 +197,7 @@ constexpr float kFineRadiusPx = 6.0f;
 constexpr std::size_t kTriangleBudget = 20u << 20;
 
 void choose_tier(impl::WorldItem &it, CloudState &cs, const WorldView &view) {
-    if (cs.shape == 0 || cs.shape == 2 || !it.owner)
+    if (cs.shape != 1 || !it.owner)
         return;
 
     const float px = screen_radius(view, cs.centre, cs.radius);
@@ -302,9 +306,12 @@ void draw_mesh(impl::WorldItem &it, const DrawCmd &, nvrhi::ICommandList *cl,
     const bool mapped =
         cs.map != 0 && cs.val.bound() && cs.val.count >= cs.pos.count;
     nvrhi::IBuffer *val = mapped ? cs.val.bound() : pos;
+    // Unoriented, the positions stand in at slot 4: one layout for all.
+    const bool oriented = cs.turn.bound() && cs.turn.count >= cs.pos.count;
+    nvrhi::IBuffer *turn = oriented ? cs.turn.bound() : pos;
 
     if (!cs.bset || cs.bound_pos != pos || cs.bound_val != val ||
-        cs.bound_mesh != mesh) {
+        cs.bound_turn != turn || cs.bound_mesh != mesh) {
         cs.bset = it.gpu.dev->createBindingSet(
             nvrhi::BindingSetDesc()
                 .addItem(nvrhi::BindingSetItem::ConstantBuffer(0, view.view_cb))
@@ -313,10 +320,12 @@ void draw_mesh(impl::WorldItem &it, const DrawCmd &, nvrhi::ICommandList *cl,
                 .addItem(nvrhi::BindingSetItem::StructuredBuffer_SRV(1, pos))
                 .addItem(nvrhi::BindingSetItem::StructuredBuffer_SRV(2, val))
                 .addItem(nvrhi::BindingSetItem::StructuredBuffer_SRV(
-                    3, mesh->vertices)),
+                    3, mesh->vertices))
+                .addItem(nvrhi::BindingSetItem::StructuredBuffer_SRV(4, turn)),
             pe->layout);
         cs.bound_pos = pos;
         cs.bound_val = val;
+        cs.bound_turn = turn;
         cs.bound_mesh = mesh;
     }
     if (!cs.bset)
@@ -331,6 +340,7 @@ void draw_mesh(impl::WorldItem &it, const DrawCmd &, nvrhi::ICommandList *cl,
     p.map = mapped ? cs.map : 0u;
     p.map_scale = cs.map_scale;
     p.highlight = highlight_of(it);
+    p.oriented = oriented ? 1u : 0u;
     cl->setGraphicsState(
         nvrhi::GraphicsState()
             .setPipeline(pe->pipeline)
@@ -442,7 +452,7 @@ const WorldItemOps kMeshSolidOps{
     .fs = {mesh_fsmain_spirv, mesh_fsmain_spirv_len, "fsmain"},
     .blend = kOpaqueBlend,
     .topology = nvrhi::PrimitiveType::TriangleList,
-    .storage_count = 3,
+    .storage_count = 4,
     .push_bytes = sizeof(CloudParams),
 };
 
@@ -460,7 +470,7 @@ const WorldItemOps kMeshAdditiveOps{
     .fs = {mesh_fsmain_spirv, mesh_fsmain_spirv_len, "fsmain"},
     .blend = kAdditiveBlend,
     .topology = nvrhi::PrimitiveType::TriangleList,
-    .storage_count = 3,
+    .storage_count = 4,
     .push_bytes = sizeof(CloudParams),
 };
 
@@ -478,7 +488,7 @@ const WorldItemOps kMeshAlphaOps{
     .fs = {mesh_fsmain_spirv, mesh_fsmain_spirv_len, "fsmain"},
     .blend = kAlphaBlend,
     .topology = nvrhi::PrimitiveType::TriangleList,
-    .storage_count = 3,
+    .storage_count = 4,
     .push_bytes = sizeof(CloudParams),
 };
 // clang-format on
@@ -526,6 +536,7 @@ Cloud cloud_new(World w, const CloudDesc &d, HostSource host,
     cs->radius = d.radius;
     cs->mode = d.mode == CloudMode::Solid ? 0u : 1u;
     cs->shape = int(d.shape);
+    cs->turn.width = 4;
     cs->map = std::uint32_t(d.map);
     cs->map_scale = d.map_scale > 0.0f ? d.map_scale : 1.0f;
     it.state = cs;
@@ -596,6 +607,20 @@ bool cloud_update_values(Cloud c, const float *xyz, std::size_t count) {
                false;
     WorldItem *it = static_cast<WorldItem *>(c.p);
     return channel_upload(cs->val, it->gpu, "cloud values", xyz, count);
+}
+
+bool cloud_update_turns(Cloud c, const float *wxyz, std::size_t count) {
+    CloudState *cs = state_or_error(c, "cloud_update_turns");
+    if (!cs)
+        return false;
+    if (!wxyz && count)
+        return set_error("cloud_update_turns: null"), false;
+    if (cs->shape == 0)
+        return set_error("a billboard faces the camera by definition; only "
+                         "a cloud of shapes can be turned"),
+               false;
+    WorldItem *it = static_cast<WorldItem *>(c.p);
+    return channel_upload(cs->turn, it->gpu, "cloud orientations", wxyz, count);
 }
 
 bool cloud_values_from_host(Cloud c, HostSource src) {
