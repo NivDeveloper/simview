@@ -41,6 +41,17 @@ An app adds rows to `base` with `Bind`/`Axis`/`Axis2`, a mode with
 pointer's gestures with `OnStroke` and `OnCarry`. Cut and drag are the
 cloth's modes, not the library's.
 
+**Modes are tools, and a palette has a home.** One mode may be
+`.home = true`: it is on from the start, lit in the bar, and where
+leaving any other mode lands, so there is always a tool in hand and the
+bar always says which. A mode's key SELECTS it, as a tool key does:
+pressing it again keeps the tool. Esc (B) goes home, and at home the
+`mode` context is off, so Esc is the app's again. An app with no home
+keeps the old rule, where the key toggles, since otherwise Esc would
+be the only way out. The armed tool, home excepted, is named beside
+the pointer, or under the reticle when aimed; the cloth's tools are
+view, cut and drag on 1, 2, 3.
+
 ## The resolve
 
 Once a frame, one pure function (`resolve`, proved by `bindings_check`
@@ -75,7 +86,11 @@ The camera is **Orbit** (turn about the focus, pan, zoom) or **Fly**
 scales). The pointer is a **Cursor** on the picture or a **Crosshair**
 at its centre with the picture turning under it. Fly and Cursor are
 mutually exclusive: `Camera(Fly)` brings the crosshair, `Pointer(Cursor)`
-brings the orbit. Neither is a property of a device.
+brings the orbit. Neither is a property of a device. A crosshair the
+flight brought leaves with it, so Tab and Tab again is a round trip
+back to the cursor; one asked for on its own outlives a flight. H goes
+home from anywhere, a flight included: the orbit, the cursor, and the
+view the app composed.
 
 The pad's side follows the way a pad stands in for a mouse on a desk:
 the right stick is the pointer, RT and LT its two buttons (a trigger
@@ -89,7 +104,8 @@ stick. Start is left to the app for pause, as consoles have it.
 | slide | Shift + drag, middle-drag · LS | W A S D · LS | W A S D · LS |
 | depth | wheel · LB RB | wheel · LB RB | Q E · LB RB |
 | fast / speed | | | Shift · L3 / wheel · D-pad ◂ ▸ |
-| frame | 2× click | 2× click | 2× click |
+| frame | 2× click, F | 2× click, F | 2× click, F |
+| home | H | H | H |
 | toggle camera | Tab · D-pad ▴ | Tab · D-pad ▴ | Tab · D-pad ▴ |
 | toggle pointer | Ctrl+Tab · R3 | Ctrl+Tab, Esc · R3, B | Ctrl+Tab, Esc · R3, B |
 | settings | F1 · Back | F1 · Back | F1 · Back |

@@ -19,6 +19,8 @@ struct Chip {
     int hold_icon = -1;
     std::string label;
     bool lit = false;
+    // A mouse glyph alone is a guess at which button: spell it too.
+    bool spelled = false;
     bool blank() const {
         return caps.empty() && icons.empty() && label.empty();
     }
