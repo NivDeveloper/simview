@@ -3,10 +3,11 @@
 // cuts it where the pointer drags; the drag tool moves the ball, through
 // it if you like; a spring stretched past its limit tears.
 //
-// 2 and 3 (X and Y on a pad) enter the cut and drag modes, Esc (B)
-// leaves them; Space (RB) toggles, R (LB) restarts; Tab flies, Ctrl+Tab
-// aims a crosshair, F1 rebinds. Under a mode the pointer strokes, and
-// the right button or B orbits.
+// Three tools on 1 2 3 (X and Y on a pad): view, cut, drag. The left
+// button is the tool; right-drag orbits, Shift+drag or middle-drag
+// pans and the wheel zooms under all three; Esc (B) goes back to view.
+// F frames, H goes home, Tab flies and Tab again lands; Space (Start)
+// pauses, R restarts, M mends, B hides the ball, F1 rebinds any of it.
 #include <simview/simview.h>
 
 #include <Tensor/Gen.h>
@@ -372,37 +373,46 @@ int main() {
     sim.SetDelayNs(16'666'667); // 60 ticks a second: real time
     sim.Play();
 
-    // Two modes of the app's own: cutting, and dragging the ball. Each
-    // has a key and a pad button to enter it, and the bar lists both.
+    // Three tools, one always lit: view, cut, drag, on 1 2 3 like a
+    // palette. The left button is the tool; the right button orbits and
+    // the wheel zooms under every one of them, and Esc goes back to view.
+    const char *tools[] = {"view", "cut", "drag"};
+    app.Mode({
+        .name = tools[0],
+        .enter = {sv::Ctl(sv::Key::N1)},
+        .home = true,
+    });
     sv::Mode cut = app.Mode({
-        .name = "cut",
+        .name = tools[1],
         .enter = {sv::Ctl(sv::Key::N2), sv::Ctl(sv::Pad::X)},
     });
     sv::Mode drag = app.Mode({
-        .name = "drag",
+        .name = tools[2],
         .enter = {sv::Ctl(sv::Key::N3), sv::Ctl(sv::Pad::Y)},
     });
+
+    const auto mend = [&] {
+        std::lock_guard l(shared.lock);
+        shared.mend = true;
+    };
 
     int mode = 0;
     app.Panel("cloth")
         .Transport(sim)
-        .Choice("mode", mode, {"camera", "cut", "drag"})
+        .Choice("tool", mode, {"view", "cut", "drag"})
         .Choice("hang from", knobs.pin, {"the top edge", "two corners"})
         .Checkbox("ball", knobs.ball)
-        .Button("mend",
-                [&] {
-                    std::lock_guard l(shared.lock);
-                    shared.mend = true;
-                })
+        .Button("mend", mend)
         .Slider("gravity", knobs.gravity, 0.0f, 20.0f)
         .Slider("tears at x rest", knobs.tear, 1.2f, 4.0f);
 
-    // The mode has two switches, the panel's and the keys': the one
+    // The tool has two switches, the panel's and the keys': the one
     // that moved since last frame wins.
-    auto mode_of = [](const char *name) {
-        if (!name)
-            return 0;
-        return std::strcmp(name, "cut") == 0 ? 1 : 2;
+    auto mode_of = [&](const char *name) {
+        for (int k = 0; k < 3; ++k)
+            if (name && std::strcmp(name, tools[k]) == 0)
+                return k;
+        return 0;
     };
 
     int mode_shown = 0, pin_shown = knobs.pin;
@@ -413,7 +423,7 @@ int main() {
         }
 
         if (mode != mode_shown)
-            app.Modes().Enter(mode == 1 ? "cut" : mode == 2 ? "drag" : nullptr);
+            app.Modes().Enter(tools[mode]);
         else
             mode = mode_of(app.Modes().Active());
         mode_shown = mode;
@@ -431,10 +441,13 @@ int main() {
                .label = "restart",
                .controls = {sv::Ctl(sv::Key::R), sv::Ctl(sv::Pad::Down)}},
               [&] { sim.Restart(); })
-        .Bind({.id = "quit",
-               .label = "quit",
-               .controls = {sv::Ctl(sv::Key::Escape)}},
-              [&] { app.RequestQuit(); });
+        .Bind({.id = "mend",
+               .label = "mend",
+               .controls = {sv::Ctl(sv::Key::M), sv::Ctl(sv::Pad::Right)}},
+              mend)
+        .Bind(
+            {.id = "ball", .label = "ball", .controls = {sv::Ctl(sv::Key::B)}},
+            [&] { knobs.ball = !knobs.ball; });
 
     // The drag mode carries the ball when the stroke began on it, or on
     // nothing at all — a crosshair's stroke begins on what its centre

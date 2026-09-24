@@ -201,6 +201,32 @@ int main() {
     app.Modes().Pointer(PointerStyle::Cursor);
     CHECK(app.Modes().Camera() == CameraMode::Orbit);
 
+    // ── Tab and Tab again from the cursor is a round trip: the
+    // crosshair the flight brought leaves with it ────────────────────
+    input::tap(app, Key::Tab);
+    CHECK(app.Modes().Camera() == CameraMode::Fly);
+    CHECK(app.Modes().Pointer() == PointerStyle::Crosshair);
+    input::tap(app, Key::Tab);
+    CHECK(app.Modes().Camera() == CameraMode::Orbit);
+    CHECK(app.Modes().Pointer() == PointerStyle::Cursor);
+    CHECK(!probe::aimed(app.Raw(), nullptr));
+
+    // ── H is home from anywhere, a flight included ───────────────────
+    w.Camera(kLevel);
+    const auto at_home = cam(app);
+    input::tap(app, Key::Tab);
+    input::look(app, 80.0f, 30.0f);
+    input::key(app, Key::W, true);
+    for (int f = 0; f < 10; ++f)
+        app.Step();
+    input::key(app, Key::W, false);
+    CHECK_GT(input::moved(at_home, cam(app)), 1e-3f);
+    input::tap(app, Key::H);
+    CHECK(app.Modes().Camera() == CameraMode::Orbit);
+    CHECK(app.Modes().Pointer() == PointerStyle::Cursor);
+    CHECK_LT(input::moved(at_home, cam(app)), 1e-4f);
+    CHECK_LT(input::turned(at_home, cam(app)), 1e-3f);
+
     // ── a key held into the switch-back moves nothing after ──────────
     input::tap(app, Key::Tab);
     input::key(app, Key::W, true);

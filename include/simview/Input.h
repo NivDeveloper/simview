@@ -79,6 +79,7 @@ struct ModeDesc {
     const char *name = nullptr;
     const Binding *enter = nullptr;
     std::int32_t count = 0;
+    bool home = false;
 };
 
 inline Control ControlOf(Key k) {
@@ -176,6 +177,7 @@ struct Action {
 struct ModeSpec {
     const char *name = nullptr;
     std::vector<Binding> enter;
+    bool home = false;
 };
 
 struct Stroke;

@@ -105,8 +105,9 @@ class App {
     }
 
     sv::Mode Mode(const ModeSpec &m) {
-        return sv::Mode{impl::mode_create(
-            a_, {m.name, m.enter.data(), std::int32_t(m.enter.size())})};
+        return sv::Mode{
+            impl::mode_create(a_, {m.name, m.enter.data(),
+                                   std::int32_t(m.enter.size()), m.home})};
     }
 
     App &Rebind(const char *key, std::initializer_list<Binding> controls) {

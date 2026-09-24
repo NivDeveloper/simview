@@ -250,5 +250,50 @@ int main() {
     CHECK(!probe::aimed(app.Raw(), nullptr));
     CHECK_EQ(quits, 1);
 
+    // ── a home mode: the tools are a palette with one always lit. A
+    // key selects its tool and pressing it again keeps it; Esc goes
+    // home and, at home, is the app's again ──────────────────────────
+    {
+        App tools({.size = {800, 600}, .headless = true});
+        REQUIRE(bool(tools));
+        auto tw = tools.World({});
+        tw.Camera(kLevel);
+        int esc = 0;
+        tools.Mode({.name = "view", .enter = {Ctl(Key::N1)}, .home = true});
+        tools.Mode({.name = "cut", .enter = {Ctl(Key::N2)}})
+            .OnStroke([](const Stroke &) {});
+        tools.Bind({.id = "back", .controls = {Ctl(Key::Escape)}},
+                   [&] { ++esc; });
+        tools.Step();
+        REQUIRE(tools.Modes().Active() != nullptr);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
+        CHECK(bar_says(tools, "[1 view]"));
+        input::tap(tools, Key::N2);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("cut"));
+        input::tap(tools, Key::N2); // the same key keeps the tool
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("cut"));
+        CHECK(bar_says(tools, "Esc view"));
+
+        // The armed tool is named beside the pointer, and only there.
+        input::move(tools, 500.0f, 400.0f);
+        tools.Step();
+        Bmp tagged;
+        REQUIRE(harness::shot(tools, "modes_tools", tagged));
+        CHECK_GT(lit_count(tagged, 512, 414, 560, 440, 60), std::size_t(20));
+        CHECK_EQ(lit_count(tagged, 440, 414, 488, 440, 60), std::size_t(0));
+        input::tap(tools, Key::Escape);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
+        CHECK_EQ(esc, 0);
+        input::tap(tools, Key::Escape); // home: nowhere to leave to
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
+        CHECK_EQ(esc, 1);
+        tools.Modes().Exit();
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
+        input::tap(tools, Key::N2);
+        input::tap(tools, Key::N1);
+        CHECK_EQ(std::string(tools.Modes().Active()), std::string("view"));
+        print_bar(tools);
+    }
+
     return check::summary("modes");
 }

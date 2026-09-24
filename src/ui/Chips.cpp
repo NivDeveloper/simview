@@ -93,6 +93,8 @@ void put(Chip &c, Control k) {
     const int ic = icon_of(k);
     if (ic >= 0)
         c.icons.push_back(ic);
+    if (k.device == Device::Mouse)
+        c.spelled = true;
 }
 
 } // namespace
@@ -130,6 +132,7 @@ Chip chip_for(const Binding &b, const char *label, bool lit) {
         const Control k = b.controls[0];
         if (k.device == Device::Mouse) {
             c.icons = {mouse_icon(k.code)};
+            c.spelled = true;
             c.caps = {k.code == int(Mouse::Left)    ? "drag"
                       : k.code == int(Mouse::Right) ? "right-drag"
                                                     : "middle-drag"};
@@ -223,6 +226,15 @@ void draw_chips(const std::vector<Chip> &chips) {
                 else if (i)
                     ImGui::SameLine(0.0f, gap * 0.25f);
                 glyph(c.icons[i]);
+            }
+            if (c.spelled) {
+                ImGui::SameLine(0.0f, gap * 0.25f);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
+                const std::string word = c.caps.empty() ? "" : c.caps[0];
+                if (c.lit)
+                    ImGui::TextUnformatted(word.c_str());
+                else
+                    ImGui::TextDisabled("%s", word.c_str());
             }
         } else {
             for (std::size_t i = 0; i < c.caps.size(); ++i) {

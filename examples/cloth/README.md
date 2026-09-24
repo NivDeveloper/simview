@@ -12,16 +12,24 @@ make          # configures and builds; needs g++-16 for -freflection
 ./build/cloth
 ```
 
-2 and 3 enter the cut and drag modes, Esc leaves them; Space toggles,
-R restarts, Esc quits; Tab flies, Ctrl+Tab aims a crosshair, F1 opens
-the page that rebinds any of it. The bar at the top of the picture
-lists what the device in your hands does. Drag to orbit, wheel to
-zoom; in a mode the drag strokes and the right button orbits instead.
-A gamepad does the same: X and Y enter the modes, B leaves, Start
-toggles, D-pad down restarts, D-pad up flies, R3 aims, Back opens the
-page; the right stick moves the cursor, RT held with it strokes and LT
-with it orbits, and in the drag mode the bumpers pull the ball toward
-you and push it away. The sim runs at sixty ticks a second, real time.
+| | keyboard and mouse | gamepad |
+| --- | --- | --- |
+| pick a tool: view, cut, drag | 1 2 3 | B, X, Y |
+| use the tool | left-drag | RT + right stick |
+| orbit, under any tool | right-drag | LT + right stick |
+| pan | Shift + drag, middle-drag | left stick |
+| zoom | wheel | LB RB |
+| orbit about what is under the pointer | F, double-click | double RT |
+| go home | H | |
+| fly, and back | Tab, Tab | D-pad up |
+| pause, restart, mend | Space, R, M | Start, D-pad ▾, D-pad ▸ |
+| hide the ball | B | |
+| rebind anything | F1 | Back |
+
+The tool in hand is lit in the bar at the top of the picture and
+named beside the pointer; Esc (B) always goes back to view. While
+dragging the ball, the wheel (the bumpers) pulls it toward you and
+pushes it away. The sim runs at sixty ticks a second, real time.
 
 ## How it is built
 
