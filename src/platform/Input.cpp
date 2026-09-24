@@ -127,6 +127,7 @@ void note_event(App *a, const Event &e) {
             if (e.type == Event::Type::Down) {
                 in.mouse_down[k] = true;
                 in.mouse_pressed[k] = true;
+                in.latest = c;
             } else if (e.type == Event::Type::Up) {
                 in.mouse_down[k] = false;
                 in.mouse_released[k] = true;
@@ -164,6 +165,7 @@ void note_event(App *a, const Event &e) {
             if (!in.pad.down[k])
                 in.pad.pressed[k] = true;
             in.pad.down[k] = true;
+            in.latest = c;
         } else if (e.type == Event::Type::Up) {
             in.pad.down[k] = false;
             in.pad.released[k] = true;

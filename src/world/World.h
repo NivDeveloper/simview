@@ -74,6 +74,14 @@ struct WorldState {
     // A carry's hold: the grabbed point and its depth before the camera.
     Vec3 hold{};
     float hold_depth = 1.0f;
+    Quat hold_pose{}; // the skewer's frame, last frame of the hold
+    // While another button moves the camera mid-hold, the skewer stays
+    // where it was on the picture: the pointer's motion goes into an
+    // offset, kept after, so letting go of the camera never lurches.
+    bool hold_latched = false;
+    float latch_x = 0.0f, latch_y = 0.0f;
+    float hold_ox = 0.0f, hold_oy = 0.0f;
+    Control hold_button{}; // the press the hold began with
 
     // The item and element the focus tracks, when it tracks one.
     WorldItem *followed = nullptr;
@@ -133,11 +141,18 @@ bool world_pick(impl::WorldState &, float x, float y, Pick *);
 // Hand a pick to everyone who asked.
 void world_picked(impl::WorldState &, const Pick &);
 
+// One frame of a hold: the grabbed point, where it went, and the
+// skewer's turn since, which the held thing turns by about the point.
+struct HoldStep {
+    impl::Vec3 pivot{}, move{};
+    impl::Quat turn{};
+};
+
 // A stroke from window point (x0, y0) to (x1, y1), through the last
 // view drawn, pushing by `depth` of a carried point's, to the mode's
 // listeners. Nothing has been drawn: nothing.
 void world_stroke(impl::WorldState &, float x0, float y0, float x1, float y1,
-                  float depth, impl::Vec3 move, const impl::StrokeCb *stroke,
+                  float depth, const HoldStep &, const impl::StrokeCb *stroke,
                   const impl::StrokeCb *carry);
 
 // A carry's hold: grab a point, then each frame the world step keeping
@@ -146,7 +161,7 @@ void world_stroke(impl::WorldState &, float x0, float y0, float x1, float y1,
 void world_hold(impl::WorldState &, float x, float y, bool hit,
                 impl::Vec3 point);
 bool world_hold_move(impl::WorldState &, float x, float y, float push,
-                     impl::Vec3 *move);
+                     HoldStep *);
 bool world_unproject(impl::WorldState &, const WorldView &, float x, float y,
                      float depth, impl::Vec3 *out);
 

@@ -139,17 +139,39 @@ window's, and the aimed one under a crosshair. A `Stroke` is a frame's
 worth: two picture points, the view they were drawn through, what the
 press began on, and a depth — the wheel or the triggers while carrying.
 
-**A carry is a hold, not a drag.** At the press the world records the
-grabbed point (the hit, else the focus's depth under the pointer) and
-its depth in front of the camera; every frame the button is down, that
-point is put back under the pointer at that depth through the camera
-as THIS frame leaves it, and `Carry` moves the thing by the difference.
-So a turn, a pan or a zoom mid-carry takes the thing along, the way a
-hand holding it would, and a push scales the held depth. The camera
-acts before the gestures for that reason. The first carry moved the
-thing by the pointer's own step, and only on frames the pointer moved:
-panning with the stick left the ball 90 px behind the cursor, which is
-the case `modes_check` holds it to.
+**A carry is a skewer.** The pointer's ray, from the eye through the
+cursor, runs through the held thing, and the thing is rigid on it. At
+the press the world records the grabbed point (the hit, else the
+focus's depth under the pointer), its distance along the ray, and the
+ray's frame: the camera's pose turned from its own line of sight onto
+the ray. Every frame the button is down, the grabbed point is put back
+that far along the ray as THIS frame's camera and pointer make it, and
+the Stroke carries the step as a rigid motion — `pivot`, `move`, and
+`turn`, the frame's rotation since last frame — which `Carry` applies:
+the point is turned about the grabbed point, then carried. So a ball's
+centre, a radius behind its surface, stays on the ray behind the
+cursor whether the pointer sweeps or the camera turns, and a thing
+with an orientation can turn by `turn` itself. The wheel slides it
+along the skewer. The camera acts before the gestures for that reason.
+
+Two carries came before and are what `modes_check` now fails on. The
+first moved the thing by the pointer's own step, only on frames the
+pointer moved: a stick pan left the ball 90 px behind the cursor. The
+second held the grabbed point but only TRANSLATED the thing: the
+surface point stayed on the cursor while the centre slid 21 px after a
+sweep and 43 px after a look, which is the ball "moving relative to
+the cursor" at some points of a circle.
+
+**The button pressed last owns the pointer's motion.** Of two drags
+whose buttons are both down, on the same hand, the later press reads
+the motion and the earlier holds its button and reads still. So hold
+with the left and orbit with the right; while the right drags, the
+skewer stays where it was on the picture (the pointer's motion goes
+into an offset kept after, so letting go of the orbit never lurches
+the thing to the cursor), and the tool itself rests. Before this rule
+the mode's drag, checked first, kept the motion, and a right-drag
+while holding did nothing at all. A pad's trigger also presses the
+mouse button it stands in for, so the order is kept per hand.
 
 ## The legend and the settings page
 
