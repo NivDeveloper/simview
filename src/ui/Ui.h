@@ -48,7 +48,10 @@ struct UiState {
     ::ImPlotContext *plot = nullptr;
     ::ImPlot3DContext *plot3d = nullptr;
     std::string ini;
-    TexTable tex;              // every formula a label carries, as codepoints
+    TexTable tex; // every formula a label carries, as codepoints
+    // What the hint strip said last frame, and how lit its change is.
+    std::string hints_said;
+    float hints_flash = 0.0f;
     ::ImFont *sans = nullptr;  // the reading face; see ui_fonts
     ::ImFont *mono = nullptr;  // the numeric face; see ui_fonts
     std::forward_list<Cb> cbs; // panel callbacks, registration order

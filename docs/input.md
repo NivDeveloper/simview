@@ -137,17 +137,45 @@ pointer's values, on the world the pointer means: the one the press
 landed on until its release, else the one under the pointer, else the
 window's, and the aimed one under a crosshair. A `Stroke` is a frame's
 worth: two picture points, the view they were drawn through, what the
-press began on, and a depth — the wheel or the triggers while carrying,
-which `Carry` applies along the point's own line of sight.
+press began on, and a depth — the wheel or the triggers while carrying.
 
-## The bar and the settings page
+**A carry is a hold, not a drag.** At the press the world records the
+grabbed point (the hit, else the focus's depth under the pointer) and
+its depth in front of the camera; every frame the button is down, that
+point is put back under the pointer at that depth through the camera
+as THIS frame leaves it, and `Carry` moves the thing by the difference.
+So a turn, a pan or a zoom mid-carry takes the thing along, the way a
+hand holding it would, and a push scales the held depth. The camera
+acts before the gestures for that reason. The first carry moved the
+thing by the pointer's own step, and only on frames the pointer moved:
+panning with the stick left the ball 90 px behind the cursor, which is
+the case `modes_check` holds it to.
 
-The bar on the picture is generated from the table for the device in
-hand: the modes with the active one lit, the app's labelled actions,
-the engine's toggles, and under them what the camera, the pointer and
-the mode read on that hand — a row shows its first binding the last
-resolve left alive. One spelling (`chip_for`) serves the bar and the
-page: keycaps a word, the mouse's glyphs, pills for the pad.
+## The legend and the settings page
+
+The legend is generated from the table for the device in hand — a row
+shows its first binding the last resolve left alive — and placed where
+each part is looked for, not strung along one bar:
+
+- **Top-left, the tools**: the view menu and a palette of the modes,
+  the one in hand lit, each pressable as its key is.
+- **Bottom centre, what the hand does now**: the mode's stroke, the
+  camera, home, and the way out — on a plate, at full strength, where
+  the eye already is. When its words change (a new tool, a flight, the
+  crosshair) its rim lights and fades, so a change is noticed without
+  being read.
+- **Top-right, the app's own actions**, one a line and quiet, ending
+  with the flight and "all controls" (the settings page). The crosshair
+  toggle is the view menu's; the strip lists it as the way OUT of the
+  crosshair, since a captured mouse needs one.
+
+The strip and the column cover the picture but let the pointer
+through, and each is drawn, measured, then slid into place by its
+vertices, so words that change never clip for the frame an auto-sized
+window takes to catch up. The palette is drawn the same way with
+invisible buttons laid over the rects it drew. One spelling
+(`chip_for`) serves the legend and the page: keycaps a word, a mouse
+glyph with its word beside it, pills for the pad.
 
 F1 (Start) opens the page: every row of every context, its bindings on
 both hands, a cell that captures the next control of that hand (a held
