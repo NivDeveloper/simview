@@ -154,6 +154,31 @@ int main() {
         CHECK_EQ(int(turn.alive_km & 2u), 2);
         CHECK_EQ(int(turn.alive_pad & 1u), 0);
         CHECK_EQ(int(turn.alive_pad & 2u), 2);
+        // Both held, right pressed last: the hand means the orbit. The
+        // mode's drag keeps its button (a carry holds) but reads still,
+        // and the orbit's right turns — hold with one button, orbit with
+        // the other.
+        s.mouse_down[0] = true;
+        s.latest = ControlOf(Mouse::Right);
+        resolve(tb.t, s);
+        CHECK(tb.value(tb.stroke, "pointer.drag").down);
+        CHECK_EQ(tb.value(tb.stroke, "pointer.drag").x, 0.0f);
+        CHECK_EQ(tb.value(tb.orbit, "camera.turn").x, 4.0f);
+        // Left pressed last instead: the mode's drag has the motion.
+        s.latest = ControlOf(Mouse::Left);
+        resolve(tb.t, s);
+        CHECK_EQ(tb.value(tb.stroke, "pointer.drag").x, 4.0f);
+        CHECK_EQ(tb.value(tb.orbit, "camera.turn").x, 0.0f);
+        // One hand's order only: the pad's A pressed "later" is the
+        // other hand, and takes nothing from the mouse's drag.
+        s.latest = ControlOf(Pad::A);
+        s.mouse_down[1] = false;
+        resolve(tb.t, s);
+        CHECK_EQ(tb.value(tb.stroke, "pointer.drag").x, 4.0f);
+        s.latest = Control{};
+        s.mouse_down[0] = false;
+        s.mouse_down[1] = true;
+
         // Inactive: nothing is shadowed and left drags again.
         tb.t.contexts[std::size_t(tb.stroke)].active = false;
         s.mouse_down[1] = false;

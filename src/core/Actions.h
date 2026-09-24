@@ -36,6 +36,9 @@ struct Snapshot {
     bool pad_released[kPadControls] = {};
     float lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f, lt = 0.0f, rt = 0.0f;
     bool mouse_free = true; // no panel owns the pointer
+    // The button pressed last: of two drags held at once, it owns the
+    // pointer's motion — hold with one button, orbit with another.
+    Control latest{};
     float dt = 1.0f / 60.0f;
 };
 

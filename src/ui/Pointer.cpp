@@ -263,6 +263,9 @@ void world_gestures(impl::App *a, impl::WorldState &w, float dt) {
         w.grab_item = hit ? p.cloud : impl::Cloud{};
         w.grab_index = hit ? p.index : -1;
         world_hold(w, px, py, hit, {p.point[0], p.point[1], p.point[2]});
+        w.hold_button = in.latest;
+        w.hold_latched = false;
+        w.hold_ox = w.hold_oy = 0.0f;
         in.drag_px = 0.0f;
     }
 
@@ -281,16 +284,38 @@ void world_gestures(impl::App *a, impl::WorldState &w, float dt) {
             x0 = px - step.x;
             y0 = py - step.y;
         }
-        const bool moved = x0 != px || y0 != py;
+        // Another button pressed since the hold began and still down is
+        // moving the camera: the skewer stays on the ray through where
+        // the pointer was then, and the tool itself rests.
+        const Control l = in.latest;
+        const bool other_down =
+            !(l == w.hold_button) && l.device == w.hold_button.device &&
+            ((l.device == Device::Mouse && l.code >= 0 && l.code < 3 &&
+              in.mouse_down[l.code]) ||
+             (l.device == Device::Pad && l.code >= 0 &&
+              l.code < impl::kPadControls && in.pad.down[l.code]));
+        if (other_down) {
+            if (!w.hold_latched) {
+                w.hold_latched = true;
+                w.latch_x = px + w.hold_ox;
+                w.latch_y = py + w.hold_oy;
+            }
+            w.hold_ox = w.latch_x - px;
+            w.hold_oy = w.latch_y - py;
+        } else {
+            w.hold_latched = false;
+        }
+        const float hx = px + w.hold_ox, hy = py + w.hold_oy;
+        const bool moved = (x0 != px || y0 != py) && !w.hold_latched;
         in.drag_px += std::hypot(px - x0, py - y0);
         const float d = depth.x * kWheelDepth + depth.rx * kPushPerSecond * dt;
         // A carry follows the hold every frame the button is down, not
         // only when the pointer moved: the camera may have.
-        impl::Vec3 move{};
+        HoldStep hold{};
         const bool carried =
-            m && m->carry.fn && world_hold_move(w, px, py, d, &move);
+            m && m->carry.fn && world_hold_move(w, hx, hy, d, &hold);
         if (m && (m->stroke.fn || m->carry.fn) && (moved || carried))
-            world_stroke(w, x0, y0, px, py, d, move,
+            world_stroke(w, x0, y0, px, py, d, hold,
                          m->stroke.fn && moved ? &m->stroke : nullptr,
                          carried ? &m->carry : nullptr);
     }

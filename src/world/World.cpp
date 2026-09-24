@@ -454,36 +454,87 @@ bool world_unproject(impl::WorldState &w, const WorldView &v, float x, float y,
     return true;
 }
 
+namespace {
+
+// The shortest turn taking unit vector a onto unit vector b.
+impl::Quat arc(impl::Vec3 a, impl::Vec3 b) {
+    const impl::Vec3 c = impl::cross(a, b);
+    const float d = impl::dot(a, b);
+    if (d < -0.9999f) { // opposite: any axis across a will do
+        impl::Vec3 axis = impl::cross(a, {1.0f, 0.0f, 0.0f});
+        if (impl::dot(axis, axis) < 1e-6f)
+            axis = impl::cross(a, {0.0f, 1.0f, 0.0f});
+        return impl::axis_angle(impl::normalize(axis), 3.14159265f);
+    }
+    return impl::normalize(impl::Quat{1.0f + d, c.x, c.y, c.z});
+}
+
+// The skewer under (x, y): its ray's start (the eye; the camera's plane
+// when orthographic), its direction, and its frame — the camera's pose
+// turned from the line of sight onto the ray.
+bool skewer(impl::WorldState &w, float x, float y, impl::Vec3 *origin,
+            impl::Vec3 *dir, impl::Quat *frame) {
+    const WorldView v = world_view_now(w);
+    impl::Vec3 far{};
+    if (!world_unproject(w, v, x, y, 0.0f, origin) ||
+        !world_unproject(w, v, x, y, 1.0f, &far))
+        return false;
+    *dir = impl::normalize(far - *origin);
+    *frame = arc(w.camera.forward(), *dir) * w.camera.pose();
+    return true;
+}
+
+} // namespace
+
 void world_hold(impl::WorldState &w, float x, float y, bool hit,
                 impl::Vec3 point) {
     const WorldView v = world_view_now(w);
     w.hold = hit ? point : w.camera.focus();
-    w.hold_depth = std::max(view_depth(v, w.hold), 1e-4f);
     // A miss holds at the focus's depth, under the pointer.
     if (!hit)
-        world_unproject(w, v, x, y, w.hold_depth, &w.hold);
+        world_unproject(w, v, x, y, std::max(view_depth(v, w.hold), 1e-4f),
+                        &w.hold);
+    impl::Vec3 origin{}, dir{};
+    if (skewer(w, x, y, &origin, &dir, &w.hold_pose))
+        w.hold_depth = std::max(impl::length(w.hold - origin), 1e-4f);
 }
 
+// The held thing is rigid on the skewer: its grabbed point stays the
+// same distance along the pointer's ray, and it turns as the ray turns,
+// whether the pointer moved or the camera did.
 bool world_hold_move(impl::WorldState &w, float x, float y, float push,
-                     impl::Vec3 *move) {
+                     HoldStep *step) {
     w.hold_depth = std::max(w.hold_depth * (1.0f + push), 1e-4f);
-    impl::Vec3 now{};
-    if (!world_unproject(w, world_view_now(w), x, y, w.hold_depth, &now))
+    impl::Vec3 origin{}, dir{};
+    impl::Quat frame{};
+    if (!skewer(w, x, y, &origin, &dir, &frame))
         return false;
-    *move = now - w.hold;
+    const impl::Vec3 now = origin + dir * w.hold_depth;
+    step->pivot = w.hold;
+    step->move = now - w.hold;
+    step->turn = impl::normalize(frame * impl::conjugate(w.hold_pose));
     w.hold = now;
-    return impl::dot(*move, *move) > 0.0f;
+    w.hold_pose = frame;
+    const bool turned = std::fabs(std::fabs(step->turn.w) - 1.0f) > 1e-7f;
+    return turned || impl::dot(step->move, step->move) > 0.0f;
 }
 
 void world_stroke(impl::WorldState &w, float x0, float y0, float x1, float y1,
-                  float depth, impl::Vec3 move, const impl::StrokeCb *stroke,
-                  const impl::StrokeCb *carry) {
+                  float depth, const HoldStep &hold,
+                  const impl::StrokeCb *stroke, const impl::StrokeCb *carry) {
     if (!w.viewed || w.rect[2] <= 0.0f || w.rect[3] <= 0.0f)
         return;
     Stroke s{};
-    s.move[0] = move.x;
-    s.move[1] = move.y;
-    s.move[2] = move.z;
+    s.move[0] = hold.move.x;
+    s.move[1] = hold.move.y;
+    s.move[2] = hold.move.z;
+    s.pivot[0] = hold.pivot.x;
+    s.pivot[1] = hold.pivot.y;
+    s.pivot[2] = hold.pivot.z;
+    s.turn[0] = hold.turn.w;
+    s.turn[1] = hold.turn.x;
+    s.turn[2] = hold.turn.y;
+    s.turn[3] = hold.turn.z;
     s.from[0] = (x0 - w.rect[0]) / w.rect[2];
     s.from[1] = (y0 - w.rect[1]) / w.rect[3];
     s.to[0] = (x1 - w.rect[0]) / w.rect[2];
@@ -528,12 +579,17 @@ bool stroke_crosses(const Stroke &s, const float p[3], const float q[3]) {
            o1 != 0.0f && o2 != 0.0f && o3 != 0.0f && o4 != 0.0f;
 }
 
-// A carried point moves with the hold: the grabbed point kept under the
-// pointer at its depth, through this frame's camera (see world_hold).
+// A carried point moves RIGIDLY with the hold, as if skewered on the
+// pointer's ray: turned with the camera about the grabbed point, then
+// carried with it. `turn` is (w, x, y, z).
 bool stroke_carry(const Stroke &s, const float at[3], float to[3]) {
-    to[0] = at[0] + s.move[0];
-    to[1] = at[1] + s.move[1];
-    to[2] = at[2] + s.move[2];
+    const Quat q{s.turn[0], s.turn[1], s.turn[2], s.turn[3]};
+    const Vec3 pivot{s.pivot[0], s.pivot[1], s.pivot[2]};
+    const Vec3 p = pivot + Vec3{s.move[0], s.move[1], s.move[2]} +
+                   q * (Vec3{at[0], at[1], at[2]} - pivot);
+    to[0] = p.x;
+    to[1] = p.y;
+    to[2] = p.z;
     return true;
 }
 

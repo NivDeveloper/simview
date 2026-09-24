@@ -162,12 +162,17 @@ struct Claim {
 };
 
 // A drag holds its button whether or not it is dragging, and the
-// pointer's motion only while it is.
+// pointer's motion only while it is — and only while no button pressed
+// after its own is down, since the last press is what the hand means.
 void claims_of(const Binding &b, const Snapshot &s, std::vector<Claim> &out) {
     const int n = control_count(b.shape);
     if (b.shape == Shape::Drag) {
         out.push_back({b.controls[0], Role::Gate});
-        if (down(s, b.controls[0]))
+        // One hand's order: a pad's trigger also presses the mouse's
+        // button it stands in for, and that is not a later press.
+        const bool later = s.latest.device == b.controls[0].device &&
+                           !(s.latest == b.controls[0]) && down(s, s.latest);
+        if (down(s, b.controls[0]) && !later)
             out.push_back({kPointer, Role::Motion});
         return;
     }
@@ -263,7 +268,10 @@ Read read(const Binding &b, const Snapshot &s, ActionKind kind) {
         v.down = down(s, g);
         v.pressed = pressed(s, g);
         v.released = released(s, g);
-        if (v.down) {
+        // A later press took the motion: the drag holds, and is still.
+        const bool later = s.latest.device == g.device && !(s.latest == g) &&
+                           down(s, s.latest);
+        if (v.down && !later) {
             v.x = s.pointer_dx;
             v.y = s.pointer_dy;
         }
