@@ -142,3 +142,19 @@ jobs:
         # --timeout names the hanging test instead of stalling the job.
         run: ctest --test-dir build --output-on-failure -C Release --timeout 120
 
+      # A shot check that fails on a runner and nowhere else is a
+      # picture nobody can see: keep the pictures it asked.
+      - name: shots of a failed run
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p shots
+          cp "${TMPDIR:-.}"/simview_*.bmp build/tests/simview_*.bmp shots/ \
+              2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots/
+          if-no-files-found: ignore
+
