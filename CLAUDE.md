@@ -178,7 +178,9 @@ Next: 3-D scene kinds, and more than one window.
   its positions for a colormap, through the same three doors, and a
   cloud of shapes (sphere, cube, RoundedCube) per-point TURNS, a
   quaternion each, from the host (`UpdateTurns`; `turn_check` asks the
-  silhouette); up to
+  silhouette); a **model** is a glTF file (`w.Model(path)`): its
+  clips are sampled on the host, the joint palette is skinned on the
+  device, and `model_check` asks the silhouette; up to
   four directional lights ride the view block, and an unlit world
   keeps the light at the camera it always had. **Input is controls →
   actions → contexts** (`docs/input.md`): a control is a key, a mouse

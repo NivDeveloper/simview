@@ -10,7 +10,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -157,8 +156,7 @@ int main() {
     harness::begin();
     using namespace sv;
 
-    const auto path =
-        std::filesystem::temp_directory_path() / "simview_model_check.gltf";
+    const std::string path = harness::tmp_path("model_check.gltf");
     {
         std::ofstream f(path);
         f << ribbon_gltf();
@@ -182,7 +180,7 @@ int main() {
     CHECK(std::string(LastError()).find("could not be read") !=
           std::string::npos);
 
-    auto m = w.Model(path.string().c_str());
+    auto m = w.Model(path.c_str());
     REQUIRE(bool(m));
     CHECK_EQ(m.ClipCount(), 1);
     CHECK(std::strcmp(m.ClipName(0), "bend") == 0);
@@ -228,8 +226,8 @@ int main() {
     const unsigned rw = rest.x1 - rest.x0, rh = rest.y1 - rest.y0;
     const unsigned bw = bent.x1 - bent.x0, bh = bent.y1 - bent.y0;
     const unsigned hw = half.x1 - half.x0, hh = half.y1 - half.y0;
-    std::printf("  rest %ux%u, half %ux%u, bent %ux%u px\n", rw, rh, hw, hh,
-                bw, bh);
+    std::printf("  rest %ux%u, half %ux%u, bent %ux%u px\n", rw, rh, hw, hh, bw,
+                bh);
     CHECK_GT(rest.n, 1000u);
     CHECK_GT(rh, 3u * rw);
     CHECK_GT(bw, 2u * rw);
@@ -249,6 +247,6 @@ int main() {
     CHECK_GT(std::abs(shift), 40);
     CHECK_LT(std::abs(int(moved.x1 - moved.x0) - int(rw)), 4);
 
-    std::filesystem::remove(path);
+    std::remove(path.c_str());
     return check::summary("model");
 }

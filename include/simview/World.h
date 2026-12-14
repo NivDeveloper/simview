@@ -61,6 +61,9 @@ struct Pick {
     bool On(const sv::Wire &w) const {
         return cloud.p != nullptr && cloud.p == w.Raw().p;
     }
+    bool On(const sv::Model &m) const {
+        return cloud.p != nullptr && cloud.p == m.Raw().p;
+    }
 };
 
 struct Stroke;
@@ -92,6 +95,9 @@ struct Stroke {
     bool On(const sv::Wire &w) const {
         return item.p != nullptr && item.p == w.Raw().p;
     }
+    bool On(const sv::Model &m) const {
+        return item.p != nullptr && item.p == m.Raw().p;
+    }
 };
 
 namespace impl {
@@ -106,6 +112,7 @@ void world_untracked_pull(World);
 void world_on_pick(World, void (*fn)(const Pick &, void *), void *user,
                    void (*free)(void *));
 void world_follow(World, Cloud, std::int32_t index);
+void world_follow_model(World, Model);
 
 }
 
@@ -157,7 +164,7 @@ class World {
     }
 
     World &Follow(const sv::Model &m) {
-        impl::world_follow(w_, impl::Cloud{m.Raw().p}, 0);
+        impl::world_follow_model(w_, m.Raw());
         return *this;
     }
 

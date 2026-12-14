@@ -3,7 +3,6 @@
 #include "Cloud.h"
 
 #include <cstdint>
-#include <string_view>
 #include <vector>
 
 namespace sv {
@@ -38,6 +37,7 @@ Model model_load(World, const char *path, const ModelDesc &);
 std::int32_t model_clip_count(Model);
 const char *model_clip_name(Model, std::int32_t clip);
 float model_clip_duration(Model, std::int32_t clip);
+std::int32_t model_find_clip(Model, const char *part);
 std::int32_t model_joint_count(Model);
 bool model_pose(Model, const ModelPose &);
 bool model_place(Model, const ModelPlace &);
@@ -70,21 +70,8 @@ class Model {
         return out;
     }
 
-    std::int32_t FindClip(std::string_view part) const {
-        auto lower = [](char c) {
-            return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
-        };
-        for (std::int32_t k = 0; k < ClipCount(); ++k) {
-            const std::string_view name = ClipName(k);
-            for (std::size_t i = 0; i + part.size() <= name.size(); ++i) {
-                std::size_t j = 0;
-                while (j < part.size() && lower(name[i + j]) == lower(part[j]))
-                    ++j;
-                if (j == part.size())
-                    return k;
-            }
-        }
-        return -1;
+    std::int32_t FindClip(const char *part) const {
+        return impl::model_find_clip(m_, part);
     }
 
     std::int32_t JointCount() const { return impl::model_joint_count(m_); }

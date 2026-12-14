@@ -8,6 +8,8 @@
 #include "bytecode/skinned_fsmain_spirv.h"
 #include "bytecode/skinned_vsmain_spirv.h"
 
+#include <simview/World.h>
+
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
@@ -1014,6 +1016,31 @@ float model_clip_duration(Model m, std::int32_t clip) {
     if (!ms || clip < 0 || clip >= std::int32_t(ms->clips.size()))
         return 0.0f;
     return ms->clips[clip].duration;
+}
+
+// The first clip whose name holds `part`, case aside: "walk" finds
+// "mixamo.com|Walking" without the caller knowing the exporter.
+std::int32_t model_find_clip(Model m, const char *part) {
+    ModelState *ms = state_or_error(m, "model_find_clip");
+    if (!ms || !part)
+        return -1;
+    auto lower = [](char c) {
+        return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
+    };
+    std::string want(part);
+    std::transform(want.begin(), want.end(), want.begin(), lower);
+    for (std::size_t k = 0; k < ms->clips.size(); ++k) {
+        std::string name = ms->clips[k].name;
+        std::transform(name.begin(), name.end(), name.begin(), lower);
+        if (name.find(want) != std::string::npos)
+            return std::int32_t(k);
+    }
+    return -1;
+}
+
+// A model is one thing to follow: its item, element zero.
+void world_follow_model(World w, Model m) {
+    world_follow(w, Cloud{m.p}, m ? 0 : -1);
 }
 
 std::int32_t model_joint_count(Model m) {
