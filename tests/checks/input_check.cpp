@@ -16,6 +16,7 @@
 #include <simview/simview.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <cmath>
 #include <cstdio>
@@ -162,6 +163,63 @@ int main() {
     // on another — so what is pinned is the discrimination, not a
     // zero that only some machines produce.
     CHECK_LT(input::turned(window_before, window_after), 1.0f);
+
+    // A drag that began in the view stays the view's when it leaves:
+    // the right button orbits, which no gesture grabs, so only the
+    // owner's latch keeps it. Before the latch it stopped at the edge.
+    input::move(app, 480.0f, 440.0f);
+    input::press(app, input::Right);
+    input::move(app, 560.0f, 440.0f);
+    const auto inside_view = cam(app, "view");
+    const auto inside_window = cam(app);
+    input::move(app, 300.0f, 440.0f); // off the view, over the window's
+    input::move(app, 240.0f, 440.0f);
+    input::release(app, input::Right);
+    std::printf("  right-drag out of the view: the view turned %.2f deg "
+                "outside it, the window's %.4f\n",
+                input::turned(inside_view, cam(app, "view")),
+                input::turned(inside_window, cam(app)));
+    CHECK_GT(input::turned(inside_view, cam(app, "view")), 5.0f);
+    CHECK_LT(input::turned(inside_window, cam(app)), 1e-3f);
+
+    // ── a widget's drag is the widget's, wherever it goes ────────────
+    // A slider held and dragged across the view moves the slider and
+    // no camera: the press landed on a panel, so the pointer is the
+    // panel's until the release, whatever it crosses.
+    float gain = 0.5f;
+    app.Panel("knob").Slider("gain", gain, 0.0f, 1.0f);
+    app.OnUi([] {
+        ImGui::SetWindowPos("knob", ImVec2(0, 440));
+        ImGui::SetWindowSize("knob", ImVec2(260, 120));
+    });
+    app.Step();
+    app.Step();
+    // The slider is the panel's first widget: under the title bar, one
+    // window padding in.
+    const ImGuiWindow *knob = ImGui::FindWindowByName("knob");
+    REQUIRE(knob != nullptr);
+    const ImGuiStyle &style = ImGui::GetStyle();
+    const float slider_x = knob->Pos.x + style.WindowPadding.x + 4.0f;
+    const float slider_y = knob->Pos.y + ImGui::GetFontSize() +
+                           style.FramePadding.y * 2.0f + style.WindowPadding.y +
+                           ImGui::GetFrameHeight() * 0.5f;
+
+    const auto knob_view = cam(app, "view");
+    const auto knob_window = cam(app);
+    const float gain_before = gain;
+    input::move(app, slider_x, slider_y);
+    input::press(app);
+    input::move(app, slider_x + 120.0f, slider_y);
+    input::move(app, 560.0f, 440.0f); // over the view now
+    input::move(app, 640.0f, 400.0f);
+    input::release(app);
+    std::printf("  slider dragged across the view: gain %.2f -> %.2f, the "
+                "view turned %.4f deg, the window's %.4f\n",
+                gain_before, gain, input::turned(knob_view, cam(app, "view")),
+                input::turned(knob_window, cam(app)));
+    CHECK(gain != gain_before);
+    CHECK_LT(input::turned(knob_view, cam(app, "view")), 1e-3f);
+    CHECK_LT(input::turned(knob_window, cam(app)), 1e-3f);
 
     // ── a pad orbits the same camera the same way ────────────────────
     // RT held with the right stick is the drag that orbits, the left

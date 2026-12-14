@@ -60,7 +60,7 @@ void ui_pointer_style(impl::App *a, PointerStyle s) {
         return;
     Input &in = a->input;
     if (s == PointerStyle::Crosshair) {
-        impl::WorldState *w = a->pointed ? a->pointed : a->world.get();
+        impl::WorldState *w = ui_target(a);
         if (!w || a->aimed == w)
             return;
         in.style = PointerStyle::Crosshair;
@@ -237,7 +237,8 @@ void world_gestures(impl::App *a, impl::WorldState &w, float dt) {
         px = m.x;
         py = m.y;
     }
-    const bool over = aimed || (a->pointed == &w && inside(w, px, py));
+    const bool over = aimed || (a->own.pointer == impl::Owner::World &&
+                                a->own.world == &w && inside(w, px, py));
 
     // What the pointer is over, every frame no button is down: the
     // highlight the picture shows.

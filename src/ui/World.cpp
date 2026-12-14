@@ -307,14 +307,15 @@ void tool_tag(impl::App *a, impl::WorldState &w) {
         at = ImVec2(w.rect[0] + w.rect[2] * 0.5f + 10.0f,
                     w.rect[1] + w.rect[3] * 0.5f + 10.0f);
     } else {
-        // Over this picture and not a panel: the overlay draws before
-        // the frame decides what is pointed at, so it asks the rect.
-        const ImGuiIO &io = ImGui::GetIO();
-        const ImVec2 m = io.MousePos;
+        // Over this picture and owned by it: the overlay draws before
+        // this frame's answer, so it reads the last one.
+        const ImVec2 m = ImGui::GetIO().MousePos;
         const bool inside = m.x >= w.rect[0] && m.y >= w.rect[1] &&
                             m.x < w.rect[0] + w.rect[2] &&
                             m.y < w.rect[1] + w.rect[3];
-        if (a->aimed || !inside || (io.WantCaptureMouse && a->pointed != &w))
+        const bool owned =
+            a->own.pointer == impl::Owner::World && a->own.world == &w;
+        if (a->aimed || !inside || !owned)
             return;
         at = ImVec2(m.x + 16.0f, m.y + 18.0f);
     }
