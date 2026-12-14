@@ -677,3 +677,79 @@ can sample it.
 hoist, per-pass GPU timing sections, W4's scene bounds, and the
 `probe::`-switch pattern the checks are built on — render the same
 frame with the feature off and on, and subtract.
+
+## Models — a glTF file, posed and skinned
+
+The registry's "user meshes" entry, arrived as a whole file rather than
+a bare triangle list, because the first workload that asked was an
+animated character. `world.Model(path, desc)` reads glTF 2.0 (`.glb` or
+`.gltf`) through fastgltf and decodes its base-colour images through
+stb_image. Both are PRIVATE to the library, exactly as ImGui is: no
+public header names either, and nothing of them outlives the load but
+floats, indices and RGBA bytes. One item draws the whole file, one draw
+a primitive (`DrawCmd::part`).
+
+**Axes.** glTF is Y-up and the world is Z-up: `y_up` (on by default)
+turns (x, y, z) into (x, -z, y), then a half turn about the new up so
+the file's front (+Z) faces +Y, where heading zero points. `scale`
+multiplies after that, and `fit_height` overrides it with the scale
+that makes the rest pose that tall, which is how a viewer shows a file
+in unknown units. Either way the rest pose's feet are lifted onto z = 0.
+`Place({at, heading})` is the only transform a caller gives: a point on
+the ground and a turn about the up axis, facing (-sin h, cos h). A
+character needs no more, and a full matrix would invite a tilt that no
+rig is built for.
+
+**The host half** is plain glTF. The node tree is TRS locals (matrix
+nodes are decomposed at load), solved parents-first into model-space
+globals. A clip drives the locals: step, linear (slerp for rotation),
+and cubic spline as the Hermite the spec defines. A time wraps around
+its clip, so a caller keeps one clock per clip and never resets it.
+`Pose({a, ta, b, tb, blend})` samples clip `a` and, when `b` names a
+clip, blends toward it per node (lerp T and S, slerp R). That is the
+crossfade a state change wants, and it is done on the locals, not on
+the matrices, so a half-blended joint stays rigid. Morph-weight
+channels are skipped. A channel whose counts do not add up is dropped
+rather than guessed at.
+
+**The device half** is `shaders/skinned.slang`. Vertices (position,
+normal, uv), indices, joints and weights are storage buffers pulled by
+index, the same binding shape every item uses, with no vertex input
+layout. The draw is non-indexed over the index count. The palette is
+ONE buffer for every skin in the file: an entry is a joint's
+model-space global times its inverse bind, and each skin carries its
+base in the push block. A skinned primitive ignores its own node's
+transform, as the spec requires. A static one is placed by its node's
+global. Normals are skinned by the same matrix and renormalized, which
+is exact for rigid and uniformly scaled joints. That covers every
+character rig, and a joint scaled unevenly would want the inverse
+transpose. Weights are renormalized at load, because exporters round
+and a sum of 0.98 shrinks a vertex toward the origin. The texture is
+RGBA8_UNORM, not sRGB, because the target is UNORM and every other
+item writes its colours as they are.
+
+**Bounds, pick, follow.** The rest pose's box comes from skinning the
+vertices through the rest palette once, on the host. The world culls
+against that box, placed and padded by half its own largest side,
+because a clip can reach past where the rest pose stood. A pick is that
+box against the ray: one thing to click, since a per-triangle pick of a
+moving skin is not worth its cost here. A followed model is located at
+60% of its height, so the third-person camera orbits the chest rather
+than the feet. `world.Follow(model)` is the whole third-person camera.
+
+`examples/character` is the case: a controller (idle, walk, run,
+attack) over whatever the file calls its clips, found by name. W A S D
+move relative to the camera, Shift runs, Space attacks, and a home
+mode mutes the camera's pan so the left stick walks. The panel picks
+the clip for each state, sets the speeds and the crossfade, and can
+loop any one clip on its own. `model_check` writes a two-joint ribbon
+as a `.gltf` in the check itself, so no asset ships with the suite. It
+asks the picture whether the clip folds the top half, whether a blend
+halfway folds it halfway, and whether placing it moves it. With the
+palette upload removed, 9 of its 27 checks go red.
+
+**Not yet:** normal maps, metal-roughness, emissive (base colour only,
+lit by the world's lights); morph targets; more than four influences a
+vertex (`JOINTS_1`); KTX2/Basis textures; mipmaps. Root motion is the
+caller's: the controller moves the placement, and a clip that
+translates its root walks out of it.

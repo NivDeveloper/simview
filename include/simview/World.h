@@ -4,6 +4,7 @@
 #include "sync/Sync.h"
 #include "world/Cloud.h"
 #include "world/Label.h"
+#include "world/Model.h"
 #include "world/Wire.h"
 
 #include <concepts>
@@ -153,6 +154,15 @@ class World {
     World &Unfollow() {
         impl::world_follow(w_, impl::Cloud{}, -1);
         return *this;
+    }
+
+    World &Follow(const sv::Model &m) {
+        impl::world_follow(w_, impl::Cloud{m.Raw().p}, 0);
+        return *this;
+    }
+
+    sv::Model Model(const char *path, const ModelDesc &d = {}) {
+        return sv::Model{impl::model_load(w_, path, d)};
     }
 
     sv::Wire Wire(std::span<const std::uint32_t> edges,
