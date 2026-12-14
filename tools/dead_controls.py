@@ -22,7 +22,7 @@ LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 
 def dead(path):
-    src = path.read_text()
+    src = path.read_text(encoding="utf-8")
     # Counted with the string literals blanked: a control is usually
     # LABELLED with the name of the thing it moves, and counting the
     # label as a use is how this check first passed a dead slider.

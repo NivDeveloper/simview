@@ -18,7 +18,7 @@ LIMIT = 3
 def runs(path):
     out = []
     run, start = 0, 0
-    for n, line in enumerate(path.read_text().split("\n"), 1):
+    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
         if re.match(r"\s*//", line):
             if run == 0:
                 start = n
