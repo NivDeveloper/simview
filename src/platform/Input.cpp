@@ -212,7 +212,8 @@ void poll(App *a) {
     Input &in = a->input;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
-        const bool typing = ui && ui_event(a, ev);
+        if (ui)
+            ui_event(a, ev);
         if (ev.type == SDL_EVENT_QUIT)
             a->platform.quit = true;
         // Once a panel is torn out, this window is no longer the last
@@ -260,9 +261,9 @@ void poll(App *a) {
                           0.0f,
                           0.0f,
                           ev.key.repeat};
-            // A press is the panel's while it is typing; a release is
-            // always noted, so no key is left held.
-            if (typing && !a->aimed && e.type == Event::Type::Down)
+            // A press is the text field's while it has the keys; a
+            // release is always noted, so no key is left held.
+            if (!a->own.keys && e.type == Event::Type::Down)
                 continue;
             note_event(a, e);
         }

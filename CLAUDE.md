@@ -192,7 +192,12 @@ Next: 3-D scene kinds, and more than one window.
   the world alike. One pure resolve (`src/core/Actions.cpp`,
   `bindings_check` with no device): chorded before bare, higher context
   before lower, claims per (control, role), one source counted once,
-  rates clamped to one deflection. Every engine action is bound on both
+  rates clamped to one deflection. **Who owns the pointer and the keys
+  is ONE answer a frame** (`arbitrate`, `src/core/Owner.cpp`,
+  `owner_check` with no device): the aim, then a press's latch to its
+  release, then the picture under the pointer, then a panel; the keys
+  the app's unless a text field has them. Nothing asks ImGui's capture
+  flags for itself. Every engine action is bound on both
   hands; F1 opens the page that rebinds any row, saved beside
   `layout.ini`, file over code over defaults. Cut and drag are the
   cloth's modes (`app.Mode`, `OnStroke`, `OnCarry`), not the library's.

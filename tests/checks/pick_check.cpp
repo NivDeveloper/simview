@@ -306,6 +306,17 @@ int main() {
     CHECK_EQ(side_picks, 1);
     CHECK_EQ(picked.size(), main_before);
 
+    // Hover is the pointer's: over the panel's dot it is lit, and once
+    // the pointer is over the window's picture instead, it is not.
+    input::move(app, mx, my);
+    CHECK(probe::hovered(app.Raw(), "side", nullptr));
+    input::move(app, 150.0f, 150.0f);
+    input::move(app, 150.0f, 160.0f);
+    std::printf("  pointer left the panel: its dot %s\n",
+                probe::hovered(app.Raw(), "side", nullptr) ? "still lit"
+                                                           : "let go");
+    CHECK(!probe::hovered(app.Raw(), "side", nullptr));
+
     // ── a cloud that lives on the device answers after a readback ────
     // The host has no copy of it, so the world takes one: recorded in
     // one frame, mapped in the next, which is why it draws twice.

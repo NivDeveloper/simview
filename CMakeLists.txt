@@ -294,6 +294,7 @@ configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h.in
 add_library(simview STATIC
     src/core/Error.cpp
     src/core/Actions.cpp
+    src/core/Owner.cpp
     src/platform/Device.cpp
     src/platform/Swapchain.cpp
     src/platform/Vk.cpp

@@ -109,8 +109,8 @@ void actions_quit(impl::App *);
 // panels, since whether one claimed the pointer is only true then.
 void actions_frame(impl::App *, bool ui);
 
-// The world a gesture, a key or the pad means: grabbed, else under
-// the pointer, else the window's; the aimed one under a crosshair.
+// The world a gesture, a key or the pad means: the aimed one under a
+// crosshair, else the pointer owner's, else the window's.
 impl::WorldState *ui_target(impl::App *);
 
 // One function in and out of the crosshair: relative motion, ImGui
@@ -174,8 +174,8 @@ void ui_draw(impl::App *, nvrhi::ICommandList *, nvrhi::IFramebuffer *);
 // Must come AFTER the frame drew the view textures they sample.
 void ui_viewports(impl::App *, bool render);
 
-// Feed one OS event to ImGui. Returns true when a panel wants the
-// keyboard, so the sim's hotkeys stay out of the way of typing.
-bool ui_event(impl::App *, const SDL_Event &);
+// Feed one OS event to ImGui. Whether the keys are the app's is the
+// owner's to say (`App::own`), not ImGui's flag at the moment.
+void ui_event(impl::App *, const SDL_Event &);
 
 } // namespace sv

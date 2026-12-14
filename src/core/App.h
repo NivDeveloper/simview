@@ -7,6 +7,7 @@
 #include "../ui/Ui.h"
 #include "../ui/View.h"
 #include "Error.h"
+#include "Owner.h"
 
 #include <simview/App.h>
 
@@ -35,11 +36,14 @@ struct App {
     // The world the crosshair is on, or null in cursor style. ONE fact:
     // ui_pointer_style is its only writer, everything else reads it.
     WorldState *aimed = nullptr;
-    // The world under the pointer as of the last UI frame. Rewritten
-    // every frame, remembered past none.
-    WorldState *pointed = nullptr;
-    // The world the primary press landed on, held to the release, so a
-    // drag that leaves the picture still belongs to it.
+    // The world whose picture a panel found under the pointer this UI
+    // frame: a fact for the arbitration, rewritten every frame.
+    WorldState *under = nullptr;
+    // Who the pointer and the keys belong to: ONE answer a frame, made by
+    // arbitrate after the panels. Everything that used to ask reads it.
+    Ownership own;
+    // The world the primary press landed on, held to the release: the
+    // gesture's memory (a stroke, a click), inside the owner's latch.
     WorldState *grabbed = nullptr;
     UiState ui;
     // A theme set from a panel callback is set MID-FRAME, where a

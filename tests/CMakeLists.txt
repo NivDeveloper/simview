@@ -131,6 +131,21 @@ add_test(NAME headless.bindings_check COMMAND bindings_check)
 set_tests_properties(headless.bindings_check PROPERTIES
     SKIP_RETURN_CODE 77 LABELS "pure")
 
+# Who owns the pointer and the keys, with no device: the facts of a
+# run of frames in, the owner of each out.
+add_executable(owner_check checks/owner_check.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/Owner.cpp)
+target_include_directories(owner_check PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+set_target_properties(owner_check PROPERTIES
+    CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+if(NOT MSVC)
+    target_compile_options(owner_check PRIVATE ${SIMVIEW_WARNINGS})
+endif()
+add_test(NAME headless.owner_check COMMAND owner_check)
+set_tests_properties(headless.owner_check PROPERTIES
+    SKIP_RETURN_CODE 77 LABELS "pure")
+
 # S2's bring-up gate: the app-owned Vulkan stack with NVRHI and gpud
 # both adopting it, headless. It speaks src/ internals on purpose —
 # the App does not drive this stack until the swap commit — so it gets
