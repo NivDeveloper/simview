@@ -170,16 +170,15 @@ impl::Snapshot snapshot(impl::App *a, bool ui) {
     }
     const ImGuiIO &io = ImGui::GetIO();
     s.dt = io.DeltaTime > 0.0f ? io.DeltaTime : 1.0f / 60.0f;
+    s.mouse_free = impl::mouse_free(a->own);
     if (a->aimed) {
         // Under a crosshair the mouse's step is a look and the pointer
-        // stays put; the panels are blind, so nothing owns it.
+        // stays put.
         s.move_dx = in.look_dx;
         s.move_dy = in.look_dy;
-        s.mouse_free = true;
     } else {
         s.move_dx = s.pointer_dx = io.MouseDelta.x;
         s.move_dy = s.pointer_dy = io.MouseDelta.y;
-        s.mouse_free = !io.WantCaptureMouse || a->pointed || a->grabbed;
     }
     return s;
 }
@@ -356,27 +355,65 @@ void actions_quit(impl::App *a) {
     in.modes.clear();
 }
 
+namespace {
+
+// The frame's facts, then the one answer. After the panels: only then
+// has each said whether the pointer is its own.
+void arbitrate_frame(impl::App *a, bool ui) {
+    impl::OwnerFacts f;
+    f.aimed = a->aimed;
+    for (bool d : a->input.mouse_down)
+        f.buttons = f.buttons || d;
+    if (ui) {
+        const ImGuiIO &io = ImGui::GetIO();
+        f.panel = io.WantCaptureMouse;
+        f.typing = io.WantTextInput;
+        // The window's picture is under every panel: it is under the
+        // pointer only where no panel is.
+        if (a->under)
+            f.under = a->under;
+        else if (!f.panel)
+            f.under = a->world.get();
+    }
+    a->own = impl::arbitrate(a->own, f);
+}
+
+// Hover is the target's alone: a world the pointer has left lets go.
+void hover_only(impl::App *a, impl::WorldState *target) {
+    const auto off = [&](impl::WorldState *w) {
+        if (!w || w == target)
+            return;
+        w->hovered_now = false;
+        w->hovered = nullptr;
+    };
+    off(a->world.get());
+    for (impl::View &v : a->views)
+        off(v.world.get());
+}
+
+} // namespace
+
+// A crosshair taken this frame is the target at once; otherwise the
+// owner's world, else the window's, for the keys and the pad.
 impl::WorldState *ui_target(impl::App *a) {
     if (a->aimed)
         return a->aimed;
-    if (a->grabbed)
-        return a->grabbed;
-    return a->pointed ? a->pointed : a->world.get();
+    if (a->own.world)
+        return static_cast<impl::WorldState *>(a->own.world);
+    return a->world.get();
 }
 
 void actions_frame(impl::App *a, bool ui) {
     Input &in = a->input;
     if (ui && a->world) {
         // SCREEN coordinates, as the pointer is once viewports are on.
-        const ImGuiIO &io = ImGui::GetIO();
         const ImGuiViewport *vp = ImGui::GetMainViewport();
         a->world->rect[0] = vp->Pos.x;
         a->world->rect[1] = vp->Pos.y;
         a->world->rect[2] = vp->Size.x;
         a->world->rect[3] = vp->Size.y;
-        if (!io.WantCaptureMouse && !a->pointed)
-            a->pointed = a->world.get();
     }
+    arbitrate_frame(a, ui);
 
     // The file's rows land once the app has registered its own; a line
     // for a row not yet known waits in `unknown` and lands when it is.
@@ -401,13 +438,16 @@ void actions_frame(impl::App *a, bool ui) {
     }
 
     dispatch_modes(a);
-    if (ui)
-        if (impl::WorldState *w = ui_target(a)) {
+    if (ui) {
+        impl::WorldState *w = ui_target(a);
+        hover_only(a, w);
+        if (w) {
             // The camera first: a carry holds its point under the
             // pointer through the camera as this frame leaves it.
             world_camera_act(a, *w, s.dt);
             world_gestures(a, *w, s.dt);
         }
+    }
     dispatch_callbacks(a);
 
     in.primary_held = val(a, "pointer.primary").down;

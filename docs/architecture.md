@@ -242,6 +242,8 @@ src/
              Error.cpp                 set_error, last_error, version
              Actions.h Actions.cpp     controls → actions → contexts: the
                                        table, the resolve, the file — no device
+             Owner.h Owner.cpp         who owns the pointer and the keys: one
+                                       answer a frame, arbitrated — no device
   platform/  Device.cpp                gpud/SDL bring-up, window, lifecycle
              Frame.cpp                 frame_build, frame_render, the presenters,
                                        and app_run / app_step / app_shot

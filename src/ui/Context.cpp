@@ -367,7 +367,7 @@ void view_draw(impl::View &v) {
                 // And a press on this rect must not un-point it.
                 if (ImGui::IsWindowHovered(
                         ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-                    v.app->pointed = v.world.get();
+                    v.app->under = v.world.get();
                 v.world->rect[0] = p0.x;
                 v.world->rect[1] = p0.y;
                 v.world->rect[2] = avail.x;
@@ -385,14 +385,13 @@ void view_draw(impl::View &v) {
     ImGui::End();
 }
 
-bool ui_event(impl::App *a, const SDL_Event &ev) {
+void ui_event(impl::App *a, const SDL_Event &ev) {
     ImGui::SetCurrentContext(a->ui.ctx);
     ImGui_ImplSDL3_ProcessEvent(&ev);
-    return ImGui::GetIO().WantCaptureKeyboard;
 }
 
 void ui_run_panels(impl::App *a) {
-    a->pointed = nullptr; // whoever is hovered below re-establishes it
+    a->under = nullptr; // whoever is hovered below re-establishes it
     impl::in_order(a->ui.cbs, [](const impl::Cb &c) { c.fn(c.user); });
     // The corner button is a panel too, as far as the pointer is
     // concerned: drawn before the test below, so clicking it steers

@@ -80,13 +80,53 @@ with no device):
 4. Values accumulate per action, **one source counted once** (a drag
    from the mouse and from the pad are the same pointer step) and
    **rates clamped to one deflection** (a key on top of a stick).
-5. A panel that owns the pointer takes every mouse binding for the
-   frame; they stay listed as alive, so the bar does not blink.
+5. A panel that owns the pointer (next section) takes every mouse
+   binding for the frame; they stay listed as alive, so the bar does
+   not blink.
 
 Edges are recorded as events arrive, so a press and a release inside
 one frame are both seen; a key repeat is never an edge; a key press
 while a panel is typing is dropped and its release always noted, so no
 key is left held.
+
+## Who owns the pointer
+
+The resolve says what each binding is worth; it does not say who is
+entitled to the pointer. That is one answer a frame, made by one pure
+function (`arbitrate`, `src/core/Owner.cpp`, proved by `owner_check`
+with no device) after every panel has drawn, and read by everything
+that used to ask for itself: the resolve's mouse gate, the target of
+the camera and the gestures, the hover, the tool's tag, and the gate
+on typed keys. Before it, that question was asked five ways —
+`WantCaptureMouse`, the world a panel found under the pointer, the
+grab, the aim, `WantCaptureKeyboard` — each a little differently.
+
+| owner | when | the engine reads |
+| --- | --- | --- |
+| `Aim` | a crosshair is on | everything; the panels are blind |
+| (the latch) | a button went down and is not yet up, or came up this frame | whatever the press landed on, unchanged |
+| `World` | a world's picture is under the pointer, nothing above it | the mouse, on that world: hover, pick, stroke, camera |
+| `Panel` | a panel, a popup or a widget wants the pointer | no mouse binding; the keys and the pad still act on the window's world |
+| `None` | nothing that listens | the mouse, for the app's own bindings |
+
+Highest first, and the second row is the rule that matters: **a press
+keeps the owner it landed on until every button is up, its release
+frame included.** So a slider dragged across a world in a panel moves
+the slider and no camera; a right-drag that leaves a world's panel
+keeps turning that world rather than stopping at the edge. A world's picture inside
+a panel beats the panel it sits in, since ImGui counts that window as
+hovered. A crosshair beats even a latch; leaving it with a button
+held decides afresh, and that press is then the new owner's.
+
+**The hover is the target's alone.** Every frame, each world that is
+not the target lets go of what it was hovering, so a pointer that
+leaves one picture for another leaves no highlight behind it.
+
+**The keys are the app's unless a text field has them** (ImGui's
+`WantTextInput`, never `WantCaptureKeyboard`, which is also true while
+any widget is held — a key pressed while dragging in a world's panel
+was dropped). Under a crosshair nothing types. The gate applies to the
+OS's events at `poll`; `PostEvent` is never gated.
 
 ## Camera modes and pointer styles
 
