@@ -210,8 +210,7 @@ int main(int argc, char **argv) {
 
     app.Panel("character")
         .Value(
-            "state: idle 0, walk 1, run 2, attack 3",
-            [&] { return f32(int(ctl.state)); }, "%.0f")
+            "state", [&] { return f32(int(ctl.state)); }, "%.0f")
         .Value(
             "speed m/s", [&] { return ctl.speed; }, "%.2f")
         .Separator("clips")
@@ -229,7 +228,8 @@ int main(int argc, char **argv) {
         .Checkbox("loop one clip", set.solo)
         .Choice("clip", set.solo_clip, choices)
         .Help("W A S D to move, Shift to run, Space to attack. Drag to "
-              "orbit, wheel to zoom.");
+              "orbit, wheel to zoom. State: 0 idle, 1 walk, 2 run, 3 "
+              "attack.");
 
     // Starting a state: its clip from the top, the old one kept to
     // fade out of.
