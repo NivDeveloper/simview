@@ -250,7 +250,9 @@ if(MSVC)
     # dllimport, and the macro is what its export header switches on.
     target_compile_definitions(simview_microtex PUBLIC MICROTEX_LIBRARY
                                _HAS_STD_BYTE=1)
-    target_compile_options(simview_microtex PRIVATE /w /utf-8)
+    # /Zc:char8_t-: under C++20 a u8"" literal is char8_t[], and the
+    # WIN32-only u8"∇" in formula_def.cpp must still make a string.
+    target_compile_options(simview_microtex PRIVATE /w /utf-8 /Zc:char8_t-)
 else()
     target_compile_options(simview_microtex PRIVATE -w)
 endif()
