@@ -293,6 +293,26 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h.in
 configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/generated/MathFont.h COPYONLY)
 
+# Models: fastgltf reads glTF 2.0 (.glb and .gltf) and stb_image
+# decodes the base-colour textures inside it. Both PRIVATE to the
+# library, as ImGui is — no public header names either, and nothing of
+# them survives a load but floats, indices and RGBA bytes.
+set(FASTGLTF_COMPILE_AS_CPP20 ON CACHE BOOL "" FORCE)
+set(FASTGLTF_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(FASTGLTF_ENABLE_DOCS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(fastgltf
+    GIT_REPOSITORY https://github.com/spnda/fastgltf
+    # v1.0.2, pinned by hash (MIT)
+    GIT_TAG        b19b9b410bfe17be11cb64819b59ad1f6a9a18e2)
+FetchContent_MakeAvailable(fastgltf)
+set_target_properties(fastgltf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb
+    # header-only; only stb_image.h is used (public domain / MIT)
+    GIT_TAG        21866938dc8288aec83f31bb02e655a0d3847cd7
+    SOURCE_SUBDIR  cmake-not-used)
+FetchContent_MakeAvailable(stb)
+
 add_library(simview STATIC
     src/core/Error.cpp
     src/core/Actions.cpp
@@ -330,6 +350,7 @@ add_library(simview STATIC
     src/world/Wire.cpp
     src/world/GridAxes.cpp
     src/world/Label.cpp
+    src/world/Model.cpp
     src/text/Tex.cpp
     src/text/TexFont.cpp
     src/door/Gpud.cpp
@@ -345,7 +366,7 @@ target_link_libraries(simview PUBLIC gpud::gpud simview_imgui simview_implot
                               simview_implot3d
                               PRIVATE gpud::vulkan SDL3::SDL3 Vulkan::Headers
                                       nvrhi_vk nvrhi simview_microtex
-                                      simview_msdfgen)
+                                      simview_msdfgen fastgltf)
 # NVRHI's Vulkan target propagates VK_USE_PLATFORM_WIN32_KHR, which drags
 # windows.h — and its min/max macros — into every TU that sees vulkan.h.
 # NVRHI compiles itself with NOMINMAX; so do we.
@@ -355,7 +376,8 @@ if(WIN32)
 endif()
 target_include_directories(simview PRIVATE
     ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}
-    ${implot3d_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    ${implot3d_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/generated
+    ${stb_SOURCE_DIR})
 target_compile_definitions(simview PRIVATE
     SIMVIEW_VERSION="${PROJECT_VERSION}")
 if(SIMVIEW_TRACE)
@@ -384,7 +406,7 @@ endif()
 # Both archives: without simview_imgui the installed library has
 # undefined ImGui symbols and nobody can link it.
 install(TARGETS simview simview_imgui simview_implot simview_implot3d
-        simview_microtex simview_msdfgen ARCHIVE DESTINATION lib)
+        simview_microtex simview_msdfgen fastgltf ARCHIVE DESTINATION lib)
 install(DIRECTORY include/simview DESTINATION include)
 
 if(SIMVIEW_BUILD_EXAMPLES)
@@ -393,6 +415,7 @@ if(SIMVIEW_BUILD_EXAMPLES)
     add_subdirectory(examples/hello-window)
     add_subdirectory(examples/gas)
     add_subdirectory(examples/orbit)
+    add_subdirectory(examples/character)
     add_subdirectory(examples/shapes)
     add_subdirectory(examples/lorenz)
     add_subdirectory(examples/dirac)

@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstdint>
 #include <initializer_list>
+#include <span>
 #include <utility>
 
 namespace sv {
@@ -147,6 +148,17 @@ class Panel {
                                  .kind = impl::WidgetKind::Choice,
                                  .target = &value,
                                  .options = options.begin(),
+                                 .option_count = int(options.size())});
+        return *this;
+    }
+
+    Panel &Choice(const char *label, int &value,
+                  std::span<const char *const> options) {
+        impl::panel_widget(
+            p_, impl::WidgetDesc{.label = label,
+                                 .kind = impl::WidgetKind::Choice,
+                                 .target = &value,
+                                 .options = options.data(),
                                  .option_count = int(options.size())});
         return *this;
     }
