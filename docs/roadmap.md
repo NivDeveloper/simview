@@ -126,8 +126,8 @@ items — so the rest is additive:
   (cube, cubesphere at two tiers, the tier chosen from the count);
   four-sample multisampling with a resolve; a ground pass so the grid
   sits under transparency; and `make bench`, because two tiers is a
-  performance claim and a claim wants a number. User meshes are the
-  registry's next entry;
+  performance claim and a claim wants a number. Caller-computed meshes
+  are the registry's next entry (glTF files arrived as models);
 - **W4** (shipped 2026-08-31): `WorldItemOps::bounds` filled in, and
   the three things that wanted it — a mesh tier chosen from how big a
   shape is ON SCREEN rather than how many there are, view-frustum

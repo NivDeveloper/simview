@@ -482,9 +482,9 @@ crossings for the next tick.
   escape hatch that would close this, and no workload has asked yet.
 - **No shadows and no occlusion term.** A directional shadow map
   shipped in W5 and was removed a day later; the section below says
-  why, and what to try instead. No user meshes yet either: the
-  built-ins cover particles, and geometry a caller computed is the
-  next thing the registry grows. The colour target is 8-bit UNORM, so
+  why, and what to try instead. A glTF file is a model (see Models
+  below), but geometry a caller computed is still the next thing the
+  registry grows. The colour target is 8-bit UNORM, so
   tone mapping would want a format change first.
 
 ## Named follow-ups
