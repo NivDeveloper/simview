@@ -39,6 +39,9 @@ const char *model_clip_name(Model, std::int32_t clip);
 float model_clip_duration(Model, std::int32_t clip);
 std::int32_t model_find_clip(Model, const char *part);
 std::int32_t model_joint_count(Model);
+std::int32_t model_part_count(Model);
+const char *model_part_name(Model, std::int32_t part);
+bool model_show_part(Model, std::int32_t part, bool shown);
 bool model_pose(Model, const ModelPose &);
 bool model_place(Model, const ModelPlace &);
 bool model_extent(Model, float lo[3], float hi[3]);
@@ -75,6 +78,17 @@ class Model {
     }
 
     std::int32_t JointCount() const { return impl::model_joint_count(m_); }
+
+    std::int32_t PartCount() const { return impl::model_part_count(m_); }
+
+    const char *PartName(std::int32_t part) const {
+        return impl::model_part_name(m_, part);
+    }
+
+    Model &ShowPart(std::int32_t part, bool shown) {
+        impl::model_show_part(m_, part, shown);
+        return *this;
+    }
 
     Model &Pose(const ModelPose &p) {
         impl::model_pose(m_, p);

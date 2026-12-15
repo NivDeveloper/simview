@@ -9,14 +9,21 @@ add_subdirectory(installed_surface)
 # filed every later device-free check under `device`, where the
 # sanitizer job never runs it.
 set(pure_checks sync_check)
-foreach(t field_check loop_check sync_check gpud_check ui_check plot_check
-            view_check resize_check viewport_check lines_check decouple_check
-            hang_check timing_check world_check input_check grid_check mesh_check
-            cull_check panel_check theme_check derive_check surface_check icon_check
-            chrome_check world_controls_check pick_check
-            pick_screen_check wire_check modes_check cursor_check
-            crosshair_check settings_check bar_check layout_check
-            tex_check turn_check model_check)
+set(checks field_check loop_check sync_check gpud_check ui_check plot_check
+           view_check resize_check viewport_check lines_check decouple_check
+           hang_check timing_check world_check input_check grid_check mesh_check
+           cull_check panel_check theme_check derive_check surface_check icon_check
+           chrome_check world_controls_check pick_check
+           pick_screen_check wire_check modes_check cursor_check
+           crosshair_check settings_check bar_check layout_check
+           tex_check turn_check)
+if(SIMVIEW_MODELS)
+    list(APPEND checks model_check material_check)
+else()
+    list(APPEND checks model_off_check)
+    list(APPEND pure_checks model_off_check)
+endif()
+foreach(t ${checks})
     add_executable(${t} checks/${t}.cpp)
     target_link_libraries(${t} PRIVATE simview::simview)
     # Quoted includes resolve against the INCLUDING file's directory,
