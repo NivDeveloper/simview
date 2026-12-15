@@ -683,11 +683,21 @@ frame with the feature off and on, and subtract.
 The registry's "user meshes" entry, arrived as a whole file rather than
 a bare triangle list, because the first workload that asked was an
 animated character. `world.Model(path, desc)` reads glTF 2.0 (`.glb` or
-`.gltf`) through fastgltf and decodes its base-colour images through
-stb_image. Both are PRIVATE to the library, exactly as ImGui is: no
-public header names either, and nothing of them outlives the load but
-floats, indices and RGBA bytes. One item draws the whole file, one draw
-a primitive (`DrawCmd::part`).
+`.gltf`) through fastgltf, decodes its images through stb_image, and
+builds missing tangents through MikkTSpace. All three are PRIVATE to
+the library, exactly as ImGui is: no public header names any of them,
+and nothing of them outlives the load but floats, indices and RGBA
+bytes. One item draws the whole file, one draw a primitive
+(`DrawCmd::part`).
+
+**An optional module.** `SIMVIEW_MODELS` follows `SIMVIEW_TRACE`: on
+by default when simview is the top-level project, off when it is pulled
+in by another. Off, none of the three is fetched, `ModelOff.cpp` keeps
+every `impl::model_*` symbol, and a load fails with an error that names
+the option, which `model_off_check` asks. The public header is the
+same either way. The model code is split by job: `ModelLoad.cpp` (the
+file), `ModelPose.cpp` (clips and the node tree, where morph targets
+will go), `Tangents.cpp`, `Mips.cpp`, and `Model.cpp` (the item).
 
 **Axes.** glTF is Y-up and the world is Z-up: `y_up` (on by default)
 turns (x, y, z) into (x, -z, y), then a half turn about the new up so
@@ -712,8 +722,8 @@ the matrices, so a half-blended joint stays rigid. Morph-weight
 channels are skipped. A channel whose counts do not add up is dropped
 rather than guessed at.
 
-**The device half** is `shaders/skinned.slang`. Vertices (position,
-normal, uv), indices, joints and weights are storage buffers pulled by
+**The device half** is `shaders/model.slang`. Vertices (position,
+normal, uv, tangent), indices, joints and weights are storage buffers pulled by
 index, the same binding shape every item uses, with no vertex input
 layout. The draw is non-indexed over the index count. The palette is
 ONE buffer for every skin in the file: an entry is a joint's
@@ -724,9 +734,38 @@ global. Normals are skinned by the same matrix and renormalized, which
 is exact for rigid and uniformly scaled joints. That covers every
 character rig, and a joint scaled unevenly would want the inverse
 transpose. Weights are renormalized at load, because exporters round
-and a sum of 0.98 shrinks a vertex toward the origin. The texture is
-RGBA8_UNORM, not sRGB, because the target is UNORM and every other
-item writes its colours as they are.
+and a sum of 0.98 shrinks a vertex toward the origin.
+
+**Materials** are glTF's metal-roughness, whole: base colour, metallic
+and roughness, normal (with its scale), occlusion (with its strength)
+and emissive (with `KHR_materials_emissive_strength`), each a factor
+times an optional map, and the alpha mode, cutoff and double-sided
+flag. One shader draws every material, branching on flags, never a
+shader per material: the factors are a storage buffer of 64-byte rows
+the draw indexes, and an absent map is bound to a 1x1 white so the
+shader samples it all the same (the normal map alone is skipped by a
+flag, since white is not a flat normal). Colour maps (base,
+emissive) upload as SRGBA8 and data maps as RGBA8, so the sampler hands
+back linear light for both; an image used both ways gets both. Mips are
+built on the host, a box filter that averages colour in linear light.
+The lighting (`shaders/pbr.slang`) is GGX with height-correlated Smith
+and Schlick, the world's lights as they are, and the world's ambient as
+a sky over a ground (brighter above), weighed by an analytic split-sum
+fit rather than an environment map. There is no tone map: the sum is
+clamped and encoded to sRGB, as every other item writes its colours.
+
+**Opaque, mask and blend.** Two pipelines share the shader. OPAQUE and
+MASK draw in the opaque pass (mask discards under its cutoff); BLEND
+draws in the transparent pass, alpha over, no depth write, sorted far
+to near by the primitive's centre, which is the most a sort by draw can
+do. A single-sided material discards its back faces in the fragment
+stage rather than by culling, because a mirrored node flips which way
+a front winds, and the shader knows that from the push block.
+
+**Parts.** Every mesh node of the scene is a part, named by the node,
+else its mesh, else its index. `PartCount`, `PartName(i)` and
+`ShowPart(i, shown)` are the whole surface, so a hat or a sword can be
+hidden without the file knowing what either is.
 
 **Bounds, pick, follow.** The rest pose's box comes from skinning the
 vertices through the rest palette once, on the host. The world culls
@@ -742,14 +781,20 @@ attack) over whatever the file calls its clips, found by name. W A S D
 move relative to the camera, Shift runs, Space attacks, and a home
 mode mutes the camera's pan so the left stick walks. The panel picks
 the clip for each state, sets the speeds and the crossfade, and can
-loop any one clip on its own. `model_check` writes a two-joint ribbon
+loop any one clip on its own, and a second panel shows or hides each
+part. `model_check` writes a two-joint ribbon
 as a `.gltf` in the check itself, so no asset ships with the suite. It
 asks the picture whether the clip folds the top half, whether a blend
 halfway folds it halfway, and whether placing it moves it. With the
-palette upload removed, 9 of its 27 checks go red.
+palette upload removed, 9 of its 27 checks go red. `material_check`
+does the same for materials, PNGs and all: an sRGB emissive map reads
+back as itself, mask and blend, single- and double-sided back faces, a
+normal map that turns a square toward its light, roughness and metal
+highlights, a far checker that mips to an even grey, and hiding a part.
+Each of those was broken once in the source and went red.
 
-**Not yet:** normal maps, metal-roughness, emissive (base colour only,
-lit by the world's lights); morph targets; more than four influences a
-vertex (`JOINTS_1`); KTX2/Basis textures; mipmaps. Root motion is the
+**Not yet:** morph targets; more than four influences a vertex
+(`JOINTS_1`); KTX2/Basis textures; texture transforms and a second UV
+set; an environment map. Root motion is the
 caller's: the controller moves the placement, and a clip that
 translates its root walks out of it.

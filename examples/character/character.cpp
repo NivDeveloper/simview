@@ -8,7 +8,9 @@
 //   drag / wheel           orbit and zoom around the character
 //
 // The panel picks which clip plays for each state, sets the speeds and
-// the crossfade, and can loop any one clip on its own.
+// the crossfade, and can loop any one clip on its own. A second panel
+// lists the file's parts (the hat, the sword) and shows or hides each.
+// A file with no clips or no skin stands still and is looked at.
 //
 //   character <model.glb>
 //
@@ -21,10 +23,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <vector>
 
 using i32 = std::int32_t;
 using f32 = float;
+using idx = std::size_t;
 
 constexpr f32 kPi = 3.14159265f;
 
@@ -285,6 +289,13 @@ int main(int argc, char **argv) {
               "orbit, wheel to zoom. State: 0 idle, 1 walk, 2 run, 3 "
               "attack.");
 
+    // A deque, not a vector: a checkbox holds a bool &, which
+    // std::vector<bool> cannot give out.
+    auto shown = std::deque<bool>(idx(model.PartCount()), true);
+    auto parts = app.Panel("parts");
+    for (i32 k = 0; k < model.PartCount(); ++k)
+        parts.Checkbox(model.PartName(k), shown[idx(k)]);
+
     auto last = std::chrono::steady_clock::now();
     app.OnFrame([&] {
         auto now = std::chrono::steady_clock::now();
@@ -306,6 +317,9 @@ int main(int argc, char **argv) {
             .at = {ctl.at[0], ctl.at[1], ctl.at[2]},
             .heading = ctl.heading,
         });
+
+        for (i32 k = 0; k < model.PartCount(); ++k)
+            model.ShowPart(k, shown[idx(k)]);
     });
 
     app.Run();
