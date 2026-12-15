@@ -159,6 +159,12 @@ int main() {
     ImGui::LoadIniSettingsFromMemory(
         "[Window][spread]\nPos=1400,300\nSize=200,120\nCollapsed=1\n\n"
         "[Window][joint view of pts (spread)]\nPos=40,40\nSize=640,520\n\n");
+    // The first source is open again by now, and its 2002 markers are
+    // a draw list past 64k vertices. The runners' paravirtual GPU
+    // drops every list drawn after one that size (a real Mac does
+    // not; plot_check owns that path), so this picture is about the
+    // joint view alone, as the density's was.
+    ImGui::SetWindowCollapsed("cloud", true);
     for (int f = 0; f < 6; ++f)
         app.Step();
 
